@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class Server {
-    public record Cell(String ciphertext, String tag) {}
+    public record Cell(byte[] ciphertext, byte[] tag) {}
 
     private final int n;
     private List<List<Cell>> cells;
@@ -19,17 +19,17 @@ public class Server {
     }
 
     // idx index of the cell, u is the ciphertext, tag is a hash
-    // TODO: temporary return 0 if fails and 1 if succeeds
-    public int write(int idx, String u, String tag) {
+    // TODO: temporary return 1 if fails and 0 if succeeds
+    public int write(int idx, byte[] u, byte[] tag) {
         if (idx > n || idx < 0)
-            return 0;
+            return 1;
 
         cells.get(idx).add(new Cell(u, tag));
-        return 1;
+        return 0;
     }
 
     // TODO: temporary returns String as result and null if failed
-    public String get(int idx, String tag) {
+    public byte[] get(int idx, byte[] tag) {
         if (idx > n || idx < 0)
             return null;
 

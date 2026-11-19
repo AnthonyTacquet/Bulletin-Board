@@ -1,68 +1,109 @@
 package org.example;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.Key;
 import java.util.HashMap;
+import org.example.Crypto.*;
+
+import javax.crypto.SecretKey;
 
 public class Client {
     // Has for each contact 2 keys, 2 idx's and 2 tags
-    final private int l;
+    final private int n;
     private HashMap<String, KeyStore> contacts;
 
     // Security parameter
-    public Client(int l) {
-        this.l = l;
+    // TODO: Here we should also pass RMI server instance or something
+    public Client(int n) {
+        this.n = n;
         this.contacts = new HashMap<>();
     }
 
-    public void send(String contact, String m) {
+    public int send(String contact, String m) {
+        // Check if contact exists
+        KeyStore ks = contacts.get(contact);
+        if (ks == null)
+            return 1;
+
         // Choose next idx
-        int idx_n = generateNewIdx();
-        String tag_n = generateNewTag();
+        int idx_n = Crypto.generateRandomInt(n);
+        byte[] tag_n = Crypto.generateRandomTag();
 
-        String u = m + idx_n + tag_n;
+        byte[] plain = ByteBuffer
+                .allocate(m.getBytes(StandardCharsets.UTF_8).length + Integer.BYTES + 32)
+                .put(m.getBytes(StandardCharsets.UTF_8))
+                .putInt(idx_n)
+                .put(tag_n)
+                .array();
 
-        // Choose next tag (use the hash function)
+        // Encrypt the plaintext
+        byte[] u = Crypto.encrypt(ks.getK_ab(), plain);
 
         // Call the write(idx_ab, u, tag_ab) using current idx and current tag values
+        // TODO: this should use rmi, this server object is temporary
+        Server server = new Server(n);
+        server.write(ks.getIdx_ab(), u, ks.getTag_ab());
 
         // Overwrite idx_ab and tag_ab for idx_n and tag_n
+        ks.setIdx_ab(idx_n);
+        ks.setTag_ab(tag_n);
 
         // Generate new symmetric key
+        ks.setK_ab(Crypto.deriveKey(ks.getK_ab()));
+
+        return 0;
     }
 
     public String receive(String contact) {
+        // Check
+        KeyStore ks = contacts.get(contact);
+
+        if (ks == null)
+            return null;
+
         // Call the get(idx, tag)
-        String u = null;
+        // TODO: Again temporary, this should be replaced with RMI
+        Server server = new Server(n);
+        byte[] u = server.get(ks.getIdx_ba(), ks.getTag_ba());
 
         // Check if new message
         if (u != null) {
-            String r = null; // Call decrypt using Kab of u
+            byte[] r = Crypto.decrypt(ks.getK_ba(), u); // Call decrypt using Kab of u
 
             // Split r, r contains m, idx_n and tag_n
+            ByteBuffer buf = ByteBuffer.wrap(r);
+            int mLen = r.length - Integer.BYTES - Crypto.randomLength;
+
+            byte[] mBytes = new byte[mLen];
+            buf.get(mBytes);
+            String m = new String(mBytes, StandardCharsets.UTF_8);
+
+            int idx_n = buf.getInt();
+
+            byte[] tag_n = new byte[Crypto.randomLength];
+            buf.get(tag_n);
 
             // Overwrite idx_ab with idx_n and tag_ab with tag_n
+            ks.setIdx_ba(idx_n);
+            ks.setTag_ba(tag_n);
 
             // Generate new symmetric key
+            ks.setK_ba(Crypto.deriveKey(ks.getK_ba()));
 
-            return "Should return m part of r";
+            return m;
         }
 
         return null;
     }
 
-    private int addContact(String name, KeyStore keyStore) {
-        // TODO: return 0 if failed (maybe duplicate name or something else)
-        
+    public int addContact(String name, KeyStore keyStore) {
+        // TODO: return 1 if failed (maybe duplicate name or something else)
+
         this.contacts.put(name, keyStore);
 
-        return 1;
-    }
-
-    // TODO: String is temporary, should be Hash Object of some kind
-    private String generateNewTag() {
-        return null;
-    }
-
-    private int generateNewIdx() {
         return 0;
     }
 }

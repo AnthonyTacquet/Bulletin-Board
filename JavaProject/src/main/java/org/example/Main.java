@@ -1,17 +1,23 @@
 package org.example;
 
-//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
-// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
+import java.security.Key;
+
 public class Main {
     static void main() {
-        //TIP Press <shortcut actionId="ShowIntentionActions"/> with your caret at the highlighted text
-        // to see how IntelliJ IDEA suggests fixing it.
-        IO.println(String.format("Hello and welcome!"));
+        // TODO: is persistence required? If yes maybe we should store tag, id and secretkey for each user in a crypto keystore
+        int n = 2;
 
-        for (int i = 1; i <= 5; i++) {
-            //TIP Press <shortcut actionId="Debug"/> to start debugging your code. We have set one <icon src="AllIcons.Debugger.Db_set_breakpoint"/> breakpoint
-            // for you, but you can always add more by pressing <shortcut actionId="ToggleLineBreakpoint"/>.
-            IO.println("i = " + i);
-        }
+        Client client1 = new Client(n);
+        Client client2 = new Client(n);
+
+        // Create contact for both
+        KeyStore ks1 = KeyStore.generateRandom(n);
+        KeyStore ks2 = KeyStore.generateInverse(ks1);
+
+        client1.addContact("Alice", ks1);
+        client2.addContact("Bob", ks2);
+
+
+        // TODO do some tests, the tests wont work until they are connected to the same server, can be object atm but should be rmi later on
     }
 }
