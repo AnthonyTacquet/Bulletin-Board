@@ -1,5 +1,6 @@
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.rmi.RemoteException;
 import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.util.HashMap;
@@ -7,12 +8,14 @@ import java.util.HashMap;
 public class Client {
     // Has for each contact 2 keys, 2 idx's and 2 tags
     final private int n;
+    final private Server server;
     private HashMap<String, KeyStore> contacts;
 
     // Security parameter
     // TODO: Here we should also pass RMI server instance or something
-    public Client(int n) {
+    public Client(int n, Server server) {
         this.n = n;
+        this.server = server;
         this.contacts = new HashMap<>();
     }
 
@@ -37,9 +40,11 @@ public class Client {
         byte[] u = Crypto.encrypt(ks.getK_ab(), plain);
 
         // Call the write(idx_ab, u, tag_ab) using current idx and current tag values
-        // TODO: this should use rmi, this server object is temporary
-        Server server = new Server(n);
-        server.write(ks.getIdx_ab(), u, ks.getTag_ab());
+        try {
+            server.write(ks.getIdx_ab(), u, ks.getTag_ab());
+        } catch (RemoteException e) {
+            e.printStackTrace();
+        }
 
         // Overwrite idx_ab and tag_ab for idx_n and tag_n
         ks.setIdx_ab(idx_n);
@@ -59,9 +64,12 @@ public class Client {
             return null;
 
         // Call the get(idx, tag)
-        // TODO: Again temporary, this should be replaced with RMI
-        Server server = new Server(n);
-        byte[] u = server.get(ks.getIdx_ba(), ks.getTag_ba());
+        byte[] u = null;
+        try {
+            u = server.get(ks.getIdx_ba(), ks.getTag_ba());
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
 
         // Check if new message
         if (u != null) {
@@ -104,7 +112,9 @@ public class Client {
     public static void main(String[] args) {
         try {
             Registry myRegistry = LocateRegistry.getRegistry("localhost", 1099);
-            Server impl = (Server) myRegistry.lookup("ServerService");
+            Server server = (Server) myRegistry.lookup("ServerService");
+
+            Client client = new Client(100, server);
 
             // Read from import loop
         } catch (Exception e) {
