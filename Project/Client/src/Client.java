@@ -1,14 +1,8 @@
-package org.example;
-
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.security.Key;
+import java.rmi.registry.LocateRegistry;
+import java.rmi.registry.Registry;
 import java.util.HashMap;
-import org.example.Crypto.*;
-
-import javax.crypto.SecretKey;
 
 public class Client {
     // Has for each contact 2 keys, 2 idx's and 2 tags
@@ -105,5 +99,16 @@ public class Client {
         this.contacts.put(name, keyStore);
 
         return 0;
+    }
+
+    public static void main(String[] args) {
+        try {
+            Registry myRegistry = LocateRegistry.getRegistry("localhost", 1099);
+            Server impl = (Server) myRegistry.lookup("ServerService");
+
+            // Read from import loop
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 }

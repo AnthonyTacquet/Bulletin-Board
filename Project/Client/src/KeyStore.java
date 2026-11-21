@@ -1,5 +1,3 @@
-package org.example;
-
 import javax.crypto.SecretKey;
 
 public class KeyStore {

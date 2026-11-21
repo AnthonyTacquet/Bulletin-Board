@@ -1,5 +1,3 @@
-package org.example;
-
 import javax.crypto.Cipher;
 import javax.crypto.KDF;
 import javax.crypto.KeyGenerator;
