@@ -1,0 +1,106 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{csquotes}
+\usepackage{fancyhdr}
+\usepackage[version=4]{mhchem}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{diagbox}
+\usepackage{multirow}
+\usepackage{listings}
+\usepackage{comment}
+\usepackage{balance}
+\usepackage{xcolor}
+\usepackage{svg}
+\usepackage{float}
+\usepackage[normalem]{ulem}
+\usepackage{acronym}
+\usepackage{glossaries}
+\usepackage{placeins}
+\usepackage{stfloats}
+\usepackage{microtype}
+\PassOptionsToPackage{hyphens}{url} 
+\usepackage{xurl}
+\usepackage[
+backend=biber,
+style=ieee,
+doi=false,
+isbn=false,
+url=false,
+eprint=false,
+giveninits=true,
+maxnames=3
+]{biblatex}
+\usepackage{enumitem}
+\usepackage{circuitikz}
+\usepackage{graphicx}
+\usepackage[
+top=2.4cm, 
+bottom=2.4cm, 
+left=1.5cm, 
+right=1.5cm
+]{geometry}
+
+\makeglossaries
+
+\addbibresource{./sources.bib}
+
+\linespread{1.2}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{10pt}
+
+% --- Page style ---
+\pagestyle{fancy}
+\fancyhf{}
+
+\fancyhead[L]{\textbf{Bulletin-Board}}
+\fancyfoot[L]{AJ 26–27}
+\fancyfoot[C]{Anthony Tacquet}
+\fancyfoot[R]{\thepage}
+\setlength{\headheight}{15pt}
+
+% --- Compact academic-style title block ---
+\makeatletter
+\renewcommand{\maketitle}{%
+	\begin{center}
+		{\LARGE\bfseries \@title \par}
+		\vspace{0.6em}
+		{\normalsize \@author \par}
+		\vspace{0.3em}
+		{\small \@date \par}
+		\vspace{0.6em}
+		\includegraphics[height=1.6cm]{images/Sedesucl.jpg}
+	\end{center}
+	\vspace{0.5em}
+	\hrule
+	\vspace{1em}
+}
+\makeatother
+
+\title{Bulletin-Board}
+\author{Anthony Tacquet, Baptist Possenier, Matthieu De Vriese (MEIinf)}
+\date{November 2027}
+
+\begin{document}
+	\maketitle
+	
+	\section{Relevant Design Decisions}
+	
+	\subsection{Extensions}
+	
+	\section{SWOT analysis}
+	
+	\subsection*{Strengths}
+	
+	\subsection*{Weaknesses}
+	
+	\subsection*{Opportunities}
+	
+	\subsection*{Threats}
+	
+	\section{Sources}
+	Github link: \url{https://github.com/AnthonyTacquet/Bulletin-Board}
+	
+\end{document}
