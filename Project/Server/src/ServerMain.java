@@ -1,7 +1,7 @@
 import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 
-public class Main {
+public class ServerMain {
     public static void main() {
         try {
             // create on port 1099

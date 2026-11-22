@@ -1,3 +1,4 @@
+import javax.crypto.SecretKey;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.ByteBuffer;
@@ -13,17 +14,19 @@ public class Client {
 
     // Has for each contact 2 keys, 2 idx's and 2 tags
     private final int n;
+    private final String name;
     private final IServer server;
     private final HashMap<String, KeyStore> contacts;
 
     // Security parameter
-    public Client(int n, IServer server) {
+    public Client(String name, int n, IServer server) {
         if (n <= 0) {
             throw new IllegalArgumentException("n must be positieve");
         }
         if (server == null){
             throw new IllegalArgumentException("server must not be null");
         }
+        this.name = name;
         this.n = n;
         this.server = server;
         this.contacts = new HashMap<>();
@@ -137,55 +140,95 @@ public class Client {
         return 0;
     }
 
+    public String lookup(IBump bump) throws RemoteException {
+        // My own contact information
+        SecretKey myKey = Crypto.generateSymmetricKey();
+        int myIdx = Crypto.generateRandomInt(n);
+        byte[] myTag = Crypto.generateRandomTag();
+
+        ContactInfo myContact = new ContactInfo(name, myKey, myIdx, myTag);
+
+        // Get remote conact information
+        ContactInfo remoteContact = bump.exchange(myContact);
+
+        // If contact not yet exists, add contact
+        if (contacts.get(remoteContact.getName()) == null) {
+            KeyStore ks = new KeyStore(myContact, remoteContact);
+            addContact(remoteContact.getName(), ks);
+
+            return remoteContact.getName();
+        }
+
+        return null;
+    }
+
     public static void main(String[] args) {
         String host = args.length > 0 ? args[0] : "localhost";
         int port = args.length > 1 ? Integer.parseInt(args[1]) : 1099;
         int n = args.length > 2 ? Integer.parseInt(args[2]) : 100;
 
+        // TODO: maybe add so this can be parsed using args
+        String bumpHost = "localhost";
+        int bumpPort = 1092;
+
         try {
-            Registry myRegistry = LocateRegistry.getRegistry(host, port);
-            IServer server = (IServer) myRegistry.lookup("ServerService");
+            Registry serverReg = LocateRegistry.getRegistry(host, port);
+            IServer server = (IServer) serverReg.lookup("ServerService");
 
-            Client client = new Client(n, server);
+            Registry bumpReg = LocateRegistry.getRegistry(bumpHost, bumpPort);
+            IBump bump = (IBump) bumpReg.lookup("BumpService");
 
-            // Example for quick local testing with a contact named "bob":
-            // KeyStore ksAlice = KeyStore.generateRandom(n);
-            // client.addContact("bob", ksAlice);
+            // Choose your own name
+            Scanner scanner = new Scanner(System.in);
+            String name;
+            System.out.println("Enter your name:");
 
-            try (Scanner scanner = new Scanner(System.in)) {
-                System.out.println("Command: send <contact> <bericht> | recv <contact> | exit");
-                while (scanner.hasNextLine()) {
-                    String line = scanner.nextLine().trim();
-                    if (line.isEmpty()) {
+            do {
+                name = scanner.nextLine().trim();
+            } while (name.isEmpty());
+
+            Client client = new Client(name, n, server);
+
+            System.out.println("Command: send <contact> <bericht> | receive <contact> | lookup | exit");
+            while (scanner.hasNextLine()) {
+                String line = scanner.nextLine().trim();
+                if (line.isEmpty()) {
+                    continue;
+                }
+                if (line.equalsIgnoreCase("exit")) {
+                    break;
+                }
+
+                if (line.startsWith("send ")) {
+                    String[] parts = line.split("\\s+", 3);
+                    if (parts.length < 3) {
+                        System.out.println("User: send <contact> <message>");
                         continue;
                     }
-                    if (line.equalsIgnoreCase("exit")) {
-                        break;
+                    int res = client.send(parts[1], parts[2]);
+                    System.out.println(res == 0 ? "Send." : "Send error");
+                } else if (line.startsWith("receive ")) {
+                    String[] parts = line.split("\\s+", 2);
+                    if (parts.length < 2) {
+                        System.out.println("User: receive <contacts>");
+                        continue;
                     }
+                    String msg = client.receive(parts[1]);
+                    System.out.println(msg != null ? "Reciever: " + msg : "No new message");
+                } else if (line.startsWith("lookup")) {
+                    String newContact = client.lookup(bump);
 
-                    if (line.startsWith("send ")) {
-                        String[] parts = line.split("\\s+", 3);
-                        if (parts.length < 3) {
-                            System.out.println("User: send <contact> <message>");
-                            continue;
-                        }
-                        int res = client.send(parts[1], parts[2]);
-                        System.out.println(res == 0 ? "Send." : "Send error");
-                    } else if (line.startsWith("revc ")) {
-                        String[] parts = line.split("\\s+", 2);
-                        if (parts.length < 2) {
-                            System.out.println("User: revc <contacts>");
-                            continue;
-                        }
-                        String msg = client.receive(parts[1]);
-                        System.out.println(msg != null ? "Reciever: " + msg : "No new message");
-                    } else {
-                        System.out.println("Unseen commando");
-                    }
+                    if (newContact == null)
+                        System.out.println("Contact already exists in the");
+                    else
+                        System.out.println("Made contact to " + newContact);
+
+                } else {
+                    System.out.println("Unseen commando");
                 }
             }
 
-            // Read from import loop
+                // Read from import loop
         } catch (Exception e) {
             e.printStackTrace();
         }

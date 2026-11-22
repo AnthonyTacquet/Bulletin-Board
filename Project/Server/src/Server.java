@@ -1,7 +1,5 @@
 import java.rmi.RemoteException;
 import java.rmi.server.UnicastRemoteObject;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -27,12 +25,7 @@ public class Server extends UnicastRemoteObject implements IServer {
         if (tag == null){
             return  null;
         }
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return digest.digest(tag);
-        } catch (NoSuchAlgorithmException e) {
-            throw new RemoteException("Hash algoritme SHA-256 not available", e);
-        }
+        return Crypto.hashTag(tag);
     }
 
     // idx: index of the cell

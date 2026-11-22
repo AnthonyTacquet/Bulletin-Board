@@ -18,6 +18,15 @@ public class KeyStore {
         this.tag_ba = tag_ba;
     }
 
+    public KeyStore(ContactInfo myContact, ContactInfo remoteContact) {
+        this.K_ab = myContact.getK();
+        this.K_ba = remoteContact.getK();
+        this.idx_ab = myContact.getIdx();
+        this.idx_ba = remoteContact.getIdx();
+        this.tag_ab = myContact.getTag();
+        this.tag_ba = remoteContact.getTag();
+    }
+
     public SecretKey getK_ab() {
         return K_ab;
     }
