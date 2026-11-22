@@ -1,18 +1,20 @@
+import java.nio.ByteBuffer;
+import java.security.InvalidAlgorithmParameterException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import javax.crypto.Cipher;
 import javax.crypto.KDF;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.HKDFParameterSpec;
-import java.nio.ByteBuffer;
-import java.security.InvalidAlgorithmParameterException;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 
 public class Crypto {
     public static final String symmetricAlgorithm = "AES";
     public static final String symmetricCipher = "AES/GCM/NoPadding";
     public static final String keyDerivativeAlgorithm = "HKDF-SHA256";
+    public static final String hashAlgorithm = "SHA-256";
     public static final int symmetricLength = 256; // bits
     public static final int randomLength = 256; // bits
 
@@ -22,14 +24,13 @@ public class Crypto {
     private static final SecureRandom RNG = new SecureRandom();
 
     public static SecretKey generateSymmetricKey() {
-        KeyGenerator keyGen = null;
         try {
-            keyGen = KeyGenerator.getInstance(symmetricAlgorithm);
+            KeyGenerator keyGen = KeyGenerator.getInstance(symmetricAlgorithm);
             keyGen.init(symmetricLength);
+            return keyGen.generateKey();
         } catch (NoSuchAlgorithmException e) {
             throw new RuntimeException(e);
         }
-        return keyGen.generateKey();
     }
 
     public static SecretKey deriveKey(SecretKey oldKey) {
@@ -42,6 +43,15 @@ public class Crypto {
 
             return hkdf.deriveKey(symmetricAlgorithm, params);
         } catch (NoSuchAlgorithmException | InvalidAlgorithmParameterException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public static byte[] hashTag(byte[] tag){
+        try {
+            MessageDigest digest = MessageDigest.getInstance(hashAlgorithm);
+            return digest.digest(tag);
+        } catch (NoSuchAlgorithmException e) {
             throw new RuntimeException(e);
         }
     }

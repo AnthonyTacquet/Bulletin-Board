@@ -1,19 +1,29 @@
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.rmi.RemoteException;
 import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.util.HashMap;
+import java.util.Scanner;
 
 public class Client {
+    private static final int TAG_BYTES = Crypto.randomLength / 8; // bits to bytes
+
     // Has for each contact 2 keys, 2 idx's and 2 tags
-    final private int n;
-    final private Server server;
-    private HashMap<String, KeyStore> contacts;
+    private final int n;
+    private final IServer server;
+    private final HashMap<String, KeyStore> contacts;
 
     // Security parameter
-    // TODO: Here we should also pass RMI server instance or something
-    public Client(int n, Server server) {
+    public Client(int n, IServer server) {
+        if (n <= 0) {
+            throw new IllegalArgumentException("n must be positieve");
+        }
+        if (server == null){
+            throw new IllegalArgumentException("server must not be null");
+        }
         this.n = n;
         this.server = server;
         this.contacts = new HashMap<>();
@@ -21,29 +31,40 @@ public class Client {
 
     public int send(String contact, String m) {
         // Check if contact exists
-        KeyStore ks = contacts.get(contact);
-        if (ks == null)
+        if (m == null) {
             return 1;
+        }
+
+        KeyStore ks = contacts.get(contact);
+        if (ks == null) {
+            return 1;
+        }
 
         // Choose next idx
         int idx_n = Crypto.generateRandomInt(n);
         byte[] tag_n = Crypto.generateRandomTag();
+        byte[] mBytes = m.getBytes(StandardCharsets.UTF_8);
 
         byte[] plain = ByteBuffer
-                .allocate(m.getBytes(StandardCharsets.UTF_8).length + Integer.BYTES + 32)
-                .put(m.getBytes(StandardCharsets.UTF_8))
+                .allocate(mBytes.length + Integer.BYTES + TAG_BYTES)
+                .put(mBytes)
                 .putInt(idx_n)
                 .put(tag_n)
                 .array();
 
         // Encrypt the plaintext
         byte[] u = Crypto.encrypt(ks.getK_ab(), plain);
+        byte[] hashedTag = Crypto.hashTag(ks.getTag_ab());
 
         // Call the write(idx_ab, u, tag_ab) using current idx and current tag values
         try {
-            server.write(ks.getIdx_ab(), u, ks.getTag_ab());
+            int status = server.write(ks.getIdx_ab(), u, hashedTag);
+            if (status != 0) {
+                return  1;
+            }
         } catch (RemoteException e) {
             e.printStackTrace();
+            return 1;
         }
 
         // Overwrite idx_ab and tag_ab for idx_n and tag_n
@@ -64,45 +85,52 @@ public class Client {
             return null;
 
         // Call the get(idx, tag)
-        byte[] u = null;
+        byte[] u;
         try {
             u = server.get(ks.getIdx_ba(), ks.getTag_ba());
         } catch (Exception e) {
             e.printStackTrace();
+            return null;
         }
 
         // Check if new message
-        if (u != null) {
-            byte[] r = Crypto.decrypt(ks.getK_ba(), u); // Call decrypt using Kab of u
-
-            // Split r, r contains m, idx_n and tag_n
-            ByteBuffer buf = ByteBuffer.wrap(r);
-            int mLen = r.length - Integer.BYTES - Crypto.randomLength;
-
-            byte[] mBytes = new byte[mLen];
-            buf.get(mBytes);
-            String m = new String(mBytes, StandardCharsets.UTF_8);
-
-            int idx_n = buf.getInt();
-
-            byte[] tag_n = new byte[Crypto.randomLength];
-            buf.get(tag_n);
-
-            // Overwrite idx_ab with idx_n and tag_ab with tag_n
-            ks.setIdx_ba(idx_n);
-            ks.setTag_ba(tag_n);
-
-            // Generate new symmetric key
-            ks.setK_ba(Crypto.deriveKey(ks.getK_ba()));
-
-            return m;
+        if (u == null) {
+            return null;
         }
 
-        return null;
+        byte[] r = Crypto.decrypt(ks.getK_ba(), u); // Call decrypt using Kab of u
+        int mLen = r.length - Integer.BYTES - TAG_BYTES;
+        if (mLen < 0) {
+            throw new IllegalStateException("Decrypted payload is shorter than expected header");
+        }
+
+        // Split r and r contains m, idx_n and tag_n
+        ByteBuffer buf = ByteBuffer.wrap(r);
+        byte[] mBytes = new byte[mLen];
+        buf.get(mBytes);
+        String m = new String(mBytes, StandardCharsets.UTF_8);
+
+        int idx_n = buf.getInt();
+        byte[] tag_n = new byte[TAG_BYTES];
+        buf.get(tag_n);
+
+        // Overwrite idx_ab with idx_n and tag_ab with tag_n
+        ks.setIdx_ba(idx_n);
+        ks.setTag_ba(tag_n);
+
+        // Generate new symmetric key
+        ks.setK_ba(Crypto.deriveKey(ks.getK_ba()));
+
+        return m;
     }
 
     public int addContact(String name, KeyStore keyStore) {
-        // TODO: return 1 if failed (maybe duplicate name or something else)
+        if (name == null || name.isBlank() || keyStore == null) {
+            return 1;
+        }
+        if (contacts.containsKey(name)) {
+            return 1;
+        }
 
         this.contacts.put(name, keyStore);
 
@@ -110,11 +138,52 @@ public class Client {
     }
 
     public static void main(String[] args) {
-        try {
-            Registry myRegistry = LocateRegistry.getRegistry("localhost", 1099);
-            Server server = (Server) myRegistry.lookup("ServerService");
+        String host = args.length > 0 ? args[0] : "localhost";
+        int port = args.length > 1 ? Integer.parseInt(args[1]) : 1099;
+        int n = args.length > 2 ? Integer.parseInt(args[2]) : 100;
 
-            Client client = new Client(100, server);
+        try {
+            Registry myRegistry = LocateRegistry.getRegistry(host, port);
+            IServer server = (IServer) myRegistry.lookup("ServerService");
+
+            Client client = new Client(n, server);
+
+            // Example for quick local testing with a contact named "bob":
+            // KeyStore ksAlice = KeyStore.generateRandom(n);
+            // client.addContact("bob", ksAlice);
+
+            try (Scanner scanner = new Scanner(System.in)) {
+                System.out.println("Command: send <contact> <bericht> | recv <contact> | exit");
+                while (scanner.hasNextLine()) {
+                    String line = scanner.nextLine().trim();
+                    if (line.isEmpty()) {
+                        continue;
+                    }
+                    if (line.equalsIgnoreCase("exit")) {
+                        break;
+                    }
+
+                    if (line.startsWith("send ")) {
+                        String[] parts = line.split("\\s+", 3);
+                        if (parts.length < 3) {
+                            System.out.println("User: send <contact> <message>");
+                            continue;
+                        }
+                        int res = client.send(parts[1], parts[2]);
+                        System.out.println(res == 0 ? "Send." : "Send error");
+                    } else if (line.startsWith("revc ")) {
+                        String[] parts = line.split("\\s+", 2);
+                        if (parts.length < 2) {
+                            System.out.println("User: revc <contacts>");
+                            continue;
+                        }
+                        String msg = client.receive(parts[1]);
+                        System.out.println(msg != null ? "Reciever: " + msg : "No new message");
+                    } else {
+                        System.out.println("Unseen commando");
+                    }
+                }
+            }
 
             // Read from import loop
         } catch (Exception e) {

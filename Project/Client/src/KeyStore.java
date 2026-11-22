@@ -80,6 +80,12 @@ public class KeyStore {
     }
 
     public static KeyStore generateInverse(KeyStore ks) {
-        return new KeyStore(ks.getK_ba(), ks.getK_ba(), ks.getIdx_ba(), ks.getIdx_ab(), ks.getTag_ba(), ks.getTag_ab());
+        return new KeyStore(
+            ks.getK_ba(),
+            ks.getK_ab(),
+            ks.getIdx_ba(),
+            ks.getIdx_ab(),
+            ks.getTag_ba(),
+            ks.getTag_ab());
     }
 }
