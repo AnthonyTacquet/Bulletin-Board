@@ -5,10 +5,11 @@
 3. Make an application to start the Client, enable "allow multiple instances"
 
 # How it works
-1. Start one ServerService for each partition. Pass each server its partition index, the total number of partitions, the total number of cells, and (optionally) its registry port. For example, for three partitions:
-   - `ServerMain 0 3 100 1099`
-   - `ServerMain 1 3 100 1100`
-   - `ServerMain 2 3 100 1101`
+1. Start one ServerService for each partition. Pass each server its partition index, the total number of partitions, and the total number of cells. Registry ports default to `1099 + partition index`; for three partitions:
+   - `ServerMain 0 3 100` (port 1099)
+   - `ServerMain 1 3 100` (port 1100)
+   - `ServerMain 2 3 100` (port 1101)
+   You can pass a fourth argument to choose a different registry port.
 2. Start the BumpService
 3. Start clients with the comma-separated registry endpoints in partition order, followed by the cell count. For example: `Client localhost:1099,localhost:1100,localhost:1101 100`
 4. Start two Clients
