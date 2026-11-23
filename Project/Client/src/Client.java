@@ -167,7 +167,8 @@ public class Client {
     }
 
     public static void main(String[] args) {
-        String serverList = args.length > 0 ? args[0] : "localhost:1099";
+        String serverList = args.length > 0 ? args[0]
+                : "localhost:1099,localhost:1100,localhost:1101";
         int n = args.length > 1 ? Integer.parseInt(args[1]) : 100;
 
         // TODO: maybe add so this can be parsed using args
@@ -248,6 +249,7 @@ public class Client {
                 // Read from import loop
         } catch (Exception e) {
             e.printStackTrace();
+            System.exit(1);
         }
     }
 }

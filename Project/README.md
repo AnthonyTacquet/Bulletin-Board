@@ -11,7 +11,7 @@
    - third launch: partition 2 (port 1101)
    You can still pass arguments to choose the partition count, cell count, or registry port explicitly.
 2. Start the BumpService
-3. Start clients with the comma-separated registry endpoints in partition order, followed by the cell count. For example: `Client localhost:1099,localhost:1100,localhost:1101 100`
+3. Start the Client with no arguments to connect to all three default registry ports. Alternatively, pass a comma-separated server list in partition order, followed by the cell count: `Client localhost:1099,localhost:1100,localhost:1101 100`.
 4. Start two Clients
 5. For each client choose a name, for example: Alice and Bob
 6. For both enter 'lookup' so that they can exchange information with each other
