@@ -1,16 +1,15 @@
 # How to start
 ## Edit configuration
 1. Make an application to start the BumpService, use BumpMain as Main class
-2. Make a separate application configuration for each ServerService, use ServerMain as Main class, and set its program arguments as shown below. The partition argument is required so a server cannot silently start as partition 0.
+2. Make an application configuration for the ServerService and use ServerMain as the Main class. You can run that same configuration multiple times; each no-argument launch starts the next available default partition.
 3. Make an application to start the Client, enable "allow multiple instances"
 
 # How it works
-1. Start one ServerService for each partition. Pass each server its partition index, the total number of partitions, and the total number of cells. Registry ports default to `1099 + partition index`; for three partitions:
-   - `ServerMain 0 3 100` (port 1099)
-   - `ServerMain 1 3 100` (port 1100)
-   - `ServerMain 2 3 100` (port 1101)
-   You can pass a fourth argument to choose a different registry port.
-   In IntelliJ, use a separate run configuration for each line. Running one configuration multiple times reuses its arguments and would start duplicate partition indexes.
+1. Start the ServerService three times. With no program arguments, the launches use three partitions and these registry ports:
+   - first launch: partition 0 (port 1099)
+   - second launch: partition 1 (port 1100)
+   - third launch: partition 2 (port 1101)
+   You can still pass arguments to choose the partition count, cell count, or registry port explicitly.
 2. Start the BumpService
 3. Start clients with the comma-separated registry endpoints in partition order, followed by the cell count. For example: `Client localhost:1099,localhost:1100,localhost:1101 100`
 4. Start two Clients
