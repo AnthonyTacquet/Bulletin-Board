@@ -5,12 +5,16 @@
 3. Make an application to start the Client, enable "allow multiple instances"
 
 # How it works
-1. Start the ServerService
+1. Start one ServerService for each partition. Pass each server its partition index, the total number of partitions, the total number of cells, and (optionally) its registry port. For example, for three partitions:
+   - `ServerMain 0 3 100 1099`
+   - `ServerMain 1 3 100 1100`
+   - `ServerMain 2 3 100 1101`
 2. Start the BumpService
-3. Start two Clients
-4. For each client choose a name, for example: Alice and Bob
-5. For both enter 'lookup' so that they can exchange information with each other
-6. Now you can send and receive message to and from each other
+3. Start clients with the comma-separated registry endpoints in partition order, followed by the cell count. For example: `Client localhost:1099,localhost:1100,localhost:1101 100`
+4. Start two Clients
+5. For each client choose a name, for example: Alice and Bob
+6. For both enter 'lookup' so that they can exchange information with each other
+7. Now you can send and receive message to and from each other
 
 # Idea on how to make the partitions work
 ## Problem
@@ -18,6 +22,8 @@ We have multiple instances of the ServerService each having a different "partiti
 
 Clients have to access the cell in a ServerService but should also access the correct "partition"
 
-When a partition should fail, a new ServerService should start using the same data as previous failed partition
+Cell `i` belongs to partition `i mod partitionCount`. Each server accepts writes and reads only for its own cells. The client routes each operation to that partition. The server list must be ordered by partition index.
+
+The current servers keep data in memory. Restarting a server therefore does not restore its previous cells; persistence or replication is a separate feature.
 
 -> Take a closer look at lab session 3?

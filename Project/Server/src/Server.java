@@ -1,23 +1,41 @@
 import java.rmi.RemoteException;
 import java.rmi.server.UnicastRemoteObject;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class Server extends UnicastRemoteObject implements IServer {
     public record Cell(byte[] ciphertext, byte[] tag) {}
 
     private final int n;
-    private List<List<Cell>> cells;
+    private final int partition;
+    private final int partitionCount;
+    private final Map<Integer, List<Cell>> cells = new HashMap<>();
 
-    // n is the numer of cells, this remains contant
-    public Server(int n) throws RemoteException {
-        this.n = n;
-        this.cells = new ArrayList<>();
-        for (int i = 0; i < n; i++) {
-            this.cells.add(new ArrayList<>());
+    // Each server stores only the cells assigned to its partition.
+    public Server(int n, int partition, int partitionCount) throws RemoteException {
+        if (n <= 0 || partitionCount <= 0 || partition < 0 || partition >= partitionCount) {
+            throw new IllegalArgumentException("Invalid cell or partition configuration");
         }
+        this.n = n;
+        this.partition = partition;
+        this.partitionCount = partitionCount;
+        for (int idx = partition; idx < n; idx += partitionCount) {
+            cells.put(idx, new ArrayList<>());
+        }
+    }
+
+    @Override
+    public int partition() {
+        return partition;
+    }
+
+    @Override
+    public int partitionCount() {
+        return partitionCount;
     }
 
     // try SHA-256 hash algorithm
@@ -37,7 +55,10 @@ public class Server extends UnicastRemoteObject implements IServer {
             return 1;
         }
 
-        List<Cell> bucket = cells.get(idx);
+        List<Cell> bucket = bucketFor(idx);
+        if (bucket == null) {
+            return 1;
+        }
         synchronized (bucket) {
             bucket.add(new Cell(
                 Arrays.copyOf(u, u.length),
@@ -56,7 +77,10 @@ public class Server extends UnicastRemoteObject implements IServer {
         }
         
         byte[] expectedHash = hashTag(tag);
-        List<Cell> bucket = cells.get(idx);
+        List<Cell> bucket = bucketFor(idx);
+        if (bucket == null) {
+            return null;
+        }
 
         synchronized (bucket) {
             Iterator<Cell> iterator = bucket.iterator();
@@ -69,5 +93,12 @@ public class Server extends UnicastRemoteObject implements IServer {
             }
         }
         return null;
+    }
+
+    private List<Cell> bucketFor(int idx) {
+        if (idx < 0 || idx >= n || Math.floorMod(idx, partitionCount) != partition) {
+            return null;
+        }
+        return cells.get(idx);
     }
 }

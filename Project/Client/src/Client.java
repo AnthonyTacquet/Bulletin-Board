@@ -1,12 +1,12 @@
 import javax.crypto.SecretKey;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.rmi.RemoteException;
 import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 
 public class Client {
@@ -15,21 +15,25 @@ public class Client {
     // Has for each contact 2 keys, 2 idx's and 2 tags
     private final int n;
     private final String name;
-    private final IServer server;
+    private final List<IServer> servers;
     private final HashMap<String, KeyStore> contacts;
 
     // Security parameter
-    public Client(String name, int n, IServer server) {
+    public Client(String name, int n, List<IServer> servers) {
         if (n <= 0) {
             throw new IllegalArgumentException("n must be positieve");
         }
-        if (server == null){
-            throw new IllegalArgumentException("server must not be null");
+        if (servers == null || servers.isEmpty()) {
+            throw new IllegalArgumentException("at least one partition server is required");
         }
         this.name = name;
         this.n = n;
-        this.server = server;
+        this.servers = List.copyOf(servers);
         this.contacts = new HashMap<>();
+    }
+
+    private IServer serverFor(int idx) {
+        return servers.get(Math.floorMod(idx, servers.size()));
     }
 
     public int send(String contact, String m) {
@@ -61,7 +65,7 @@ public class Client {
 
         // Call the write(idx_ab, u, tag_ab) using current idx and current tag values
         try {
-            int status = server.write(ks.getIdx_ab(), u, hashedTag);
+            int status = serverFor(ks.getIdx_ab()).write(ks.getIdx_ab(), u, hashedTag);
             if (status != 0) {
                 return  1;
             }
@@ -90,7 +94,7 @@ public class Client {
         // Call the get(idx, tag)
         byte[] u;
         try {
-            u = server.get(ks.getIdx_ba(), ks.getTag_ba());
+            u = serverFor(ks.getIdx_ba()).get(ks.getIdx_ba(), ks.getTag_ba());
         } catch (Exception e) {
             e.printStackTrace();
             return null;
@@ -163,17 +167,30 @@ public class Client {
     }
 
     public static void main(String[] args) {
-        String host = args.length > 0 ? args[0] : "localhost";
-        int port = args.length > 1 ? Integer.parseInt(args[1]) : 1099;
-        int n = args.length > 2 ? Integer.parseInt(args[2]) : 100;
+        String serverList = args.length > 0 ? args[0] : "localhost:1099";
+        int n = args.length > 1 ? Integer.parseInt(args[1]) : 100;
 
         // TODO: maybe add so this can be parsed using args
         String bumpHost = "localhost";
         int bumpPort = 1092;
 
         try {
-            Registry serverReg = LocateRegistry.getRegistry(host, port);
-            IServer server = (IServer) serverReg.lookup("ServerService");
+            List<IServer> servers = new ArrayList<>();
+            for (String endpoint : serverList.split(",")) {
+                String[] address = endpoint.trim().split(":", 2);
+                if (address.length != 2) {
+                    throw new IllegalArgumentException("Server must be specified as host:port: " + endpoint);
+                }
+                Registry serverReg = LocateRegistry.getRegistry(address[0], Integer.parseInt(address[1]));
+                servers.add((IServer) serverReg.lookup("ServerService"));
+            }
+            for (int i = 0; i < servers.size(); i++) {
+                IServer server = servers.get(i);
+                if (server.partition() != i || server.partitionCount() != servers.size()) {
+                    throw new IllegalStateException("Server list entry " + i + " must be partition " + i
+                            + " of " + servers.size());
+                }
+            }
 
             Registry bumpReg = LocateRegistry.getRegistry(bumpHost, bumpPort);
             IBump bump = (IBump) bumpReg.lookup("BumpService");
@@ -187,7 +204,7 @@ public class Client {
                 name = scanner.nextLine().trim();
             } while (name.isEmpty());
 
-            Client client = new Client(name, n, server);
+            Client client = new Client(name, n, servers);
 
             System.out.println("Command: send <contact> <bericht> | receive <contact> | lookup | exit");
             while (scanner.hasNextLine()) {
