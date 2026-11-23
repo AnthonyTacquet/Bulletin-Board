@@ -17,7 +17,7 @@ public class ServerMain {
 
         Registry registry = LocateRegistry.createRegistry(registryPort);
         registry.rebind(ClusterConfig.SERVER_BINDING, new Server(cellCount, partition, partitionCount));
-        System.out.printf("Partition %d/%d ready on port %d%n", partition, partitionCount, registryPort);
+        System.out.printf("Partition %d/%d ready on port %d%n", partition+1, partitionCount, registryPort);
     }
 
     private static void startNextPartition() throws Exception {
