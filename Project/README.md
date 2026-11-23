@@ -1,11 +1,11 @@
 # How to start
 ## Edit configuration
 1. Make an application to start the BumpService, use BumpMain as Main class
-2. Make an application configuration for the ServerService and use ServerMain as the Main class. You can run that same configuration multiple times; each no-argument launch starts the next available default partition.
+2. Make an application configuration for the ServerService and use ServerMain as the Main class. Enable **Allow multiple instances**; each no-argument launch starts the next available default partition.
 3. Make an application to start the Client, enable "allow multiple instances"
 
 # How it works
-1. Start the ServerService three times. With no program arguments, the launches use three partitions and these registry ports:
+1. Start the ServerService three times. With no program arguments, the launches use three partitions and these registry ports. If an earlier run is still active, the next launch skips its occupied port and starts the next partition; stop the old processes before starting a fresh cluster.
    - first launch: partition 0 (port 1099)
    - second launch: partition 1 (port 1100)
    - third launch: partition 2 (port 1101)
@@ -17,14 +17,11 @@
 6. For both enter 'lookup' so that they can exchange information with each other
 7. Now you can send and receive message to and from each other
 
-# Idea on how to make the partitions work
-## Problem
-We have multiple instances of the ServerService each having a different "partition"
+# Partition and recovery behavior
+Cell `i` belongs to partition `i mod partitionCount`. Each server accepts only its own cells, and the client routes reads and writes to the matching server. The server list must be in partition order.
 
-Clients have to access the cell in a ServerService but should also access the correct "partition"
+Servers keep cells in memory, so restarting one loses its data. Clients also keep their original RMI stubs and do not automatically look up a replacement server after a restart.
 
-Cell `i` belongs to partition `i mod partitionCount`. Each server accepts writes and reads only for its own cells. The client routes each operation to that partition. The server list must be ordered by partition index.
+Reading a message removes it from the server. If the reply is lost, retrying the read will not return that already removed message; this operation is not safe to retry blindly.
 
-The current servers keep data in memory. Restarting a server therefore does not restore its previous cells; persistence or replication is a separate feature.
-
--> Take a closer look at lab session 3?
+The default setup is for processes on one machine. RMI also exports a separate object port in each server stub; a multi-machine deployment must advertise a reachable host and allow that port through its network configuration.

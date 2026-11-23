@@ -1,9 +1,9 @@
 import java.rmi.RemoteException;
 import java.rmi.server.UnicastRemoteObject;
-import java.util.Arrays;
-import java.util.Iterator;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -36,6 +36,11 @@ public class Server extends UnicastRemoteObject implements IServer {
     @Override
     public int partitionCount() {
         return partitionCount;
+    }
+
+    @Override
+    public int cellCount() {
+        return n;
     }
 
     // try SHA-256 hash algorithm

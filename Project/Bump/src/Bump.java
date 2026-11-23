@@ -12,7 +12,7 @@ public class Bump extends UnicastRemoteObject implements IBump {
     @Override
     public ContactInfo exchange(ContactInfo contactInfo) throws RemoteException {
         try {
-            return exchanger.exchange(contactInfo, 60, TimeUnit.SECONDS);
+            return exchanger.exchange(contactInfo, ClusterConfig.BUMP_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RemoteException("Interrupted while waiting for partner", e);

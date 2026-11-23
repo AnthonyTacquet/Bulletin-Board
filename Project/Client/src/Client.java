@@ -4,8 +4,8 @@ import java.nio.charset.StandardCharsets;
 import java.rmi.RemoteException;
 import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
-import java.util.HashMap;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Scanner;
 
@@ -167,13 +167,11 @@ public class Client {
     }
 
     public static void main(String[] args) {
-        String serverList = args.length > 0 ? args[0]
-                : "localhost:1099,localhost:1100,localhost:1101";
-        int n = args.length > 1 ? Integer.parseInt(args[1]) : 100;
+        String serverList = args.length > 0 ? args[0] : ClusterConfig.defaultServerList();
+        int n = args.length > 1 ? Integer.parseInt(args[1]) : ClusterConfig.DEFAULT_CELL_COUNT;
 
-        // TODO: maybe add so this can be parsed using args
-        String bumpHost = "localhost";
-        int bumpPort = 1092;
+        String bumpHost = ClusterConfig.DEFAULT_HOST;
+        int bumpPort = ClusterConfig.BUMP_REGISTRY_PORT;
 
         try {
             List<IServer> servers = new ArrayList<>();
@@ -183,18 +181,19 @@ public class Client {
                     throw new IllegalArgumentException("Server must be specified as host:port: " + endpoint);
                 }
                 Registry serverReg = LocateRegistry.getRegistry(address[0], Integer.parseInt(address[1]));
-                servers.add((IServer) serverReg.lookup("ServerService"));
+                servers.add((IServer) serverReg.lookup(ClusterConfig.SERVER_BINDING));
             }
             for (int i = 0; i < servers.size(); i++) {
                 IServer server = servers.get(i);
-                if (server.partition() != i || server.partitionCount() != servers.size()) {
+                if (server.partition() != i || server.partitionCount() != servers.size()
+                        || server.cellCount() != n) {
                     throw new IllegalStateException("Server list entry " + i + " must be partition " + i
-                            + " of " + servers.size());
+                            + " of " + servers.size() + " and use " + n + " cells");
                 }
             }
 
             Registry bumpReg = LocateRegistry.getRegistry(bumpHost, bumpPort);
-            IBump bump = (IBump) bumpReg.lookup("BumpService");
+            IBump bump = (IBump) bumpReg.lookup(ClusterConfig.BUMP_BINDING);
 
             // Choose your own name
             Scanner scanner = new Scanner(System.in);
@@ -232,21 +231,19 @@ public class Client {
                         continue;
                     }
                     String msg = client.receive(parts[1]);
-                    System.out.println(msg != null ? "Reciever: " + msg : "No new message");
+                    System.out.println(msg != null ? "Receiver: " + msg : "No new message");
                 } else if (line.startsWith("lookup")) {
                     String newContact = client.lookup(bump);
 
                     if (newContact == null)
-                        System.out.println("Contact already exists in the");
+                        System.out.println("Contact already exists.");
                     else
                         System.out.println("Made contact to " + newContact);
 
                 } else {
-                    System.out.println("Unseen commando");
+                    System.out.println("Unknown command");
                 }
             }
-
-                // Read from import loop
         } catch (Exception e) {
             e.printStackTrace();
             System.exit(1);

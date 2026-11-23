@@ -4,12 +4,12 @@ import java.rmi.registry.Registry;
 public class BumpMain {
     public static void main(String[] args) {
         try {
-            // create on port 1099
-            Registry registry = LocateRegistry.createRegistry(1092);
-            registry.rebind("BumpService", new Bump());
+            Registry registry = LocateRegistry.createRegistry(ClusterConfig.BUMP_REGISTRY_PORT);
+            registry.rebind(ClusterConfig.BUMP_BINDING, new Bump());
+            System.out.printf("BumpService ready on port %d%n", ClusterConfig.BUMP_REGISTRY_PORT);
         } catch (Exception e) {
             e.printStackTrace();
+            System.exit(1);
         }
-        System.out.println("system is ready");
     }
 }
