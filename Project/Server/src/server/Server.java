@@ -1,3 +1,5 @@
+package server;
+
 import java.rmi.RemoteException;
 import java.rmi.server.UnicastRemoteObject;
 import java.util.ArrayList;
@@ -8,8 +10,6 @@ import java.util.List;
 import java.util.Map;
 
 public class Server extends UnicastRemoteObject implements IServer {
-    public record Cell(byte[] ciphertext, byte[] tag) {}
-
     private final int n;
     private final int partition;
     private final int partitionCount;
@@ -55,7 +55,7 @@ public class Server extends UnicastRemoteObject implements IServer {
     // u: ciphertext
     // tag: tag of previous tag
     @Override
-    public int write(int idx, byte[] u, byte[] tag) throws RemoteException {
+    public int write(int idx, byte[] u, byte[] tag, int lifetime) throws RemoteException {
         if (idx < 0 || idx >= n || u == null || tag == null) {
             return 1;
         }
@@ -67,7 +67,8 @@ public class Server extends UnicastRemoteObject implements IServer {
         synchronized (bucket) {
             bucket.add(new Cell(
                 Arrays.copyOf(u, u.length),
-                Arrays.copyOf(tag, tag.length)
+                Arrays.copyOf(tag, tag.length),
+                lifetime
             ));
         }
         return 0;
@@ -92,8 +93,11 @@ public class Server extends UnicastRemoteObject implements IServer {
             while (iterator.hasNext()) {
                 Cell cell = iterator.next();
                 if (Arrays.equals(cell.tag, expectedHash)) {
-                    iterator.remove();
-                    return cell.ciphertext();
+                    // Reduce lifetime
+                    cell.lifetime--;
+                    if (cell.lifetime == 0)
+                        iterator.remove();
+                    return cell.ciphertext;
                 }
             }
         }

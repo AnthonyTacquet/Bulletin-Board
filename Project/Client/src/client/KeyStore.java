@@ -1,3 +1,8 @@
+package client;
+
+import bump.ContactInfo;
+import server.Crypto;
+
 import javax.crypto.SecretKey;
 
 public class KeyStore {
