@@ -3,6 +3,8 @@ package client;
 import bump.ContactInfo;
 
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 
 public class Coordinator {
     // MAINTAIN A LIST OF INVITES AND STATUSES
@@ -10,6 +12,7 @@ public class Coordinator {
     private int requiredAccepts;
     private String inviteName;
     private Group inviteGroup;
+    private final Set<String> acceptedBy = new HashSet<>();
 
     public Coordinator() {
         inviteStatus = true;
@@ -21,13 +24,17 @@ public class Coordinator {
         this.inviteName = inviteName;
         this.inviteGroup = group;
         this.requiredAccepts = requiredAccepts;
+        this.acceptedBy.clear();
         this.inviteStatus = false;
     }
 
     public boolean addAcceptanceAllReceived(ContactInfo contactInfo) {
+        if (!acceptedBy.add(contactInfo.getName()))   // duplicate accept: ignore
+            return false;
+
         inviteGroup.addMember(contactInfo);
 
-        if (inviteGroup.countMembers() == requiredAccepts) {
+        if (acceptedBy.size() >= requiredAccepts) {
             inviteStatus = true;
             return true;
         }
@@ -48,7 +55,7 @@ public class Coordinator {
     }
 
     public int getCurrentAccepts() {
-        return inviteGroup.countMembers();
+        return acceptedBy.size();
     }
 
     public Group getInviteGroup() {

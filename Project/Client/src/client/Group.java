@@ -2,11 +2,12 @@ package client;
 
 import bump.ContactInfo;
 
+import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-public class Group {
+public class Group implements Serializable {
     private final String name;
     private final String UID;
     private final ContactInfo personalInfo;
@@ -49,7 +50,7 @@ public class Group {
     }
 
     public int countMembers() {
-        return members.size();
+        return members.size() + 1; // Also count yourself
     }
 
     public String getCoordinatorName() {
@@ -73,8 +74,6 @@ public class Group {
     }
 
     public Group createSendableGroup(ContactInfo contactInfo) {
-        Group group = new Group(name, UID, contactInfo, coordinatorName);
-        group.setMembers(getCloneMembers());
-        return group;
+        return new Group(name, UID, contactInfo, coordinatorName);
     }
 }

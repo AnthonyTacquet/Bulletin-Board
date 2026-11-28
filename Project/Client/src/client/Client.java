@@ -88,7 +88,7 @@ public class Client {
 
         // Call the write(idx_ab, u, tag_ab) using current idx and current tag values
         try {
-            int status = serverFor(group.getPersonalInfo().getIdx()).write(group.getPersonalInfo().getIdx(), u, hashedTag, group.countMembers());
+            int status = serverFor(group.getPersonalInfo().getIdx()).write(group.getPersonalInfo().getIdx(), u, hashedTag, group.countMembers() - 1);
             if (status != 0) {
                 return  1;
             }
@@ -278,8 +278,8 @@ public class Client {
         if (group == null)
             return null;
 
-        List<String> messages = new ArrayList();
-        for (ContactInfo memberContact : group.getMembers().values()) {
+        List<String> messages = new ArrayList<>();
+        for (ContactInfo memberContact : new ArrayList<>(group.getMembers().values())) {
             // Call the get(idx, tag)
             byte[] u;
             try {
@@ -291,7 +291,7 @@ public class Client {
 
             // Check if new message
             if (u == null) {
-                return null;
+                continue;
             }
 
             byte[] r = Crypto.decrypt(memberContact.getK(), u); // Call decrypt using Kab of u
@@ -322,7 +322,7 @@ public class Client {
             messages.add(m);
         }
 
-        return messages.toString();
+        return messages.isEmpty() ? null : messages.toString();
     }
 
     public int addContact(String name, KeyStore keyStore) {
@@ -338,7 +338,7 @@ public class Client {
         return 0;
     }
 
-    public String lookup(IBump bump) throws RemoteException {
+    public String doBump(IBump bump) throws RemoteException {
         // My own contact information
         SecretKey myKey = Crypto.generateSymmetricKey();
         int myIdx = Crypto.generateRandomInt(n);
@@ -418,11 +418,19 @@ public class Client {
         Group inviteGroup = group.createSendableGroup(inviteOutChannel);
         coordinator.invite(contact, inviteGroup , requiredAccepts);
 
+
         // Send acceptance message to each member
-        IMessage message = new AddMemberMessage(groupname, contact, inviteOutChannel);
-        sendGroup(groupname, message);
-        // Send message to myself
-        handleMessage(message);
+        // Also send accept message to oneself
+        AcceptMessage acceptm = new AcceptMessage(groupname, contact, group.getPersonalInfo());
+        handleMessage(acceptm);
+
+        // If there is more member than myself in the group
+        if (requiredAccepts != 1) {
+            IMessage message = new AddMemberMessage(groupname, contact, inviteOutChannel);
+            sendGroup(groupname, message);
+        }
+
+        group.addMember(inviteOutChannel);
 
         return 0;
     }
@@ -433,7 +441,7 @@ public class Client {
                         Commandss:
                             send <contact/group> <message>
                             receive <contact>
-                            lookup
+                            bump
                             group <groupname>
                             invite <contact> <groupname>
                             status <contact> <groupname>
@@ -492,8 +500,8 @@ public class Client {
                 }
                 String status = status(parts[1], parts[2]);
                 System.out.println("Status: " + parts[1] + " into: " + parts[2] + " is " + status);
-            } else if (line.startsWith("lookup")) {
-                String newContact = lookup(bump);
+            } else if (line.startsWith("bump")) {
+                String newContact = doBump(bump);
 
                 if (newContact == null)
                     System.out.println("Contact already exists.");

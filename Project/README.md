@@ -25,3 +25,16 @@ Servers keep cells in memory, so restarting one loses its data. Clients also kee
 Reading a message removes it from the server. If the reply is lost, retrying the read will not return that already removed message; this operation is not safe to retry blindly.
 
 The default setup is for processes on one machine. RMI also exports a separate object port in each server stub; a multi-machine deployment must advertise a reachable host and allow that port through its network configuration.
+
+
+# TODO
+- Make interactive TUI
+   - Where you can enter a groupchat or a private chat
+   - Remember the chat history you have received before
+- Cleanup some code (mainly optimizing code in the client class)
+- Use UID's for addressing contacts and groupchats instead of names, since these are unique, in order to contact someone or a group translate the name to a UID
+- Pretty print receives and send with something like
+  - Alice > ....
+  - Bob@groupname > ....
+- Add timestamps to textmessages so they can be printed in order
+- Receiving a message from a group or contact should follow the whole chain of messages until no new messages
