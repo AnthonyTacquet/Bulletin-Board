@@ -166,11 +166,27 @@ public class Client {
         return null;
     }
 
+    private void chatAutomatically(IBump bump) throws Exception {
+        String partner = lookup(bump);
+        System.out.printf("%s paired with %s%n", name, partner);
+        for (long number = 1; ; number++) {
+            if (send(partner, "Hello " + number + " from " + name) != 0) {
+                throw new IllegalStateException("Could not send to " + partner);
+            }
+            String message;
+            do {
+                Thread.sleep(2000);
+                message = receive(partner);
+            } while (message == null);
+            System.out.printf("%s received: %s%n", name, message);
+        }
+    }
+
     public static void main(String[] args) {
         String serverList = args.length > 0 ? args[0] : ClusterConfig.defaultServerList();
         int n = args.length > 1 ? Integer.parseInt(args[1]) : ClusterConfig.DEFAULT_CELL_COUNT;
 
-        String bumpHost = ClusterConfig.DEFAULT_HOST;
+        String bumpHost = System.getenv().getOrDefault("BUMP_HOST", ClusterConfig.DEFAULT_HOST);
         int bumpPort = ClusterConfig.BUMP_REGISTRY_PORT;
 
         try {
@@ -194,6 +210,12 @@ public class Client {
 
             Registry bumpReg = LocateRegistry.getRegistry(bumpHost, bumpPort);
             IBump bump = (IBump) bumpReg.lookup(ClusterConfig.BUMP_BINDING);
+
+            if (args.length > 2 && args[2].equals("bot")) {
+                String name = "bot-" + java.util.UUID.randomUUID();
+                new Client(name, n, servers).chatAutomatically(bump);
+                return;
+            }
 
             // Choose your own name
             Scanner scanner = new Scanner(System.in);
