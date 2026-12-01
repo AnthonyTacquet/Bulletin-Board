@@ -1,0 +1,33 @@
+x-app: &app
+  image: bulletin-board:demo
+  build: .
+services:
+  board-0:
+    <<: *app
+    command: ["-Djava.rmi.server.hostname=board-0", "-Dboard.objectPort=1102", "ServerMain", "0", "3", "100", "1099"]
+  board-1:
+    <<: *app
+    command: ["-Djava.rmi.server.hostname=board-1", "-Dboard.objectPort=1102", "ServerMain", "1", "3", "100", "1099"]
+  board-2:
+    <<: *app
+    command: ["-Djava.rmi.server.hostname=board-2", "-Dboard.objectPort=1102", "ServerMain", "2", "3", "100", "1099"]
+  bump:
+    <<: *app
+    command: ["-Djava.rmi.server.hostname=bump", "-Dboard.objectPort=1102", "BumpMain"]
+  bot-bump:
+    <<: *app
+    command: ["-Djava.rmi.server.hostname=bot-bump", "-Dboard.objectPort=1102", "BumpMain"]
+  bot:
+    <<: *app
+    command: ["Client", "board-0:1099,board-1:1099,board-2:1099", "100", "bot"]
+    environment:
+      BUMP_HOST: bot-bump
+    restart: on-failure
+    deploy:
+      replicas: 20
+  manual:
+    <<: *app
+    profiles: ["demo"]
+    command: ["Client", "board-0:1099,board-1:1099,board-2:1099"]
+    environment:
+      BUMP_HOST: bump

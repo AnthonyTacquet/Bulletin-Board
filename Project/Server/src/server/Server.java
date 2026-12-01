@@ -17,6 +17,7 @@ public class Server extends UnicastRemoteObject implements IServer {
 
     // Each server stores only the cells assigned to its partition.
     public Server(int n, int partition, int partitionCount) throws RemoteException {
+        super(Integer.getInteger("board.objectPort", 0));
         if (n <= 0 || partitionCount <= 0 || partition < 0 || partition >= partitionCount) {
             throw new IllegalArgumentException("Invalid cell or partition configuration");
         }

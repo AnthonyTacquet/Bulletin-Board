@@ -11,7 +11,7 @@ import java.util.concurrent.TimeoutException;
 public class Bump extends UnicastRemoteObject implements IBump {
     private final Exchanger<ContactInfo> exchanger = new Exchanger<>();
 
-    public Bump() throws RemoteException { super(); }
+    public Bump() throws RemoteException { super(Integer.getInteger("board.objectPort", 0)); }
 
     @Override
     public ContactInfo exchange(ContactInfo contactInfo) throws RemoteException {
