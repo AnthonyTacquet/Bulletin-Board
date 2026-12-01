@@ -1,3 +1,5 @@
+package server;
+
 import java.nio.ByteBuffer;
 import java.security.InvalidAlgorithmParameterException;
 import java.security.MessageDigest;

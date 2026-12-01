@@ -1,3 +1,5 @@
+package server;
+
 public final class ClusterConfig {
     public static final String DEFAULT_HOST = "localhost";
     public static final String SERVER_BINDING = "ServerService";

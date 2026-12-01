@@ -1,8 +1,8 @@
 # How to start
 ## Edit configuration
-1. Make an application to start the BumpService, use BumpMain as Main class
-2. Make an application configuration for the ServerService and use ServerMain as the Main class. Enable **Allow multiple instances**; each no-argument launch starts the next available default partition.
-3. Make an application to start the Client, enable "allow multiple instances"
+1. Make an application to start the BumpService, use bump.BumpMain as Main class
+2. Make an application configuration for the ServerService and use server.ServerMain as the Main class. Enable **Allow multiple instances**; each no-argument launch starts the next available default partition.
+3. Make an application to start the client.Client, enable "allow multiple instances"
 
 # How it works
 1. Start the ServerService three times. With no program arguments, the launches use three partitions and these registry ports. If an earlier run is still active, the next launch skips its occupied port and starts the next partition; stop the old processes before starting a fresh cluster.
@@ -11,7 +11,7 @@
    - third launch: partition 2 (port 1101)
    You can still pass arguments to choose the partition count, cell count, or registry port explicitly.
 2. Start the BumpService
-3. Start the Client with no arguments to connect to all three default registry ports. Alternatively, pass a comma-separated server list in partition order, followed by the cell count: `Client localhost:1099,localhost:1100,localhost:1101 100`.
+3. Start the client.Client with no arguments to connect to all three default registry ports. Alternatively, pass a comma-separated server list in partition order, followed by the cell count: `Client localhost:1099,localhost:1100,localhost:1101 100`.
 4. Start two Clients
 5. For each client choose a name, for example: Alice and Bob
 6. For both enter 'lookup' so that they can exchange information with each other
