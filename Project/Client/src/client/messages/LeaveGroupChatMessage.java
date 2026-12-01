@@ -1,5 +1,19 @@
 package client.messages;
 
-// User that wants to leave sends this to each member of the group
-public class LeaveGroupChatMessage {
+public class LeaveGroupChatMessage implements IMessage {
+    private final String groupname;
+    private final String memberName;
+
+    public LeaveGroupChatMessage(String groupname, String memberName) {
+        this.groupname = groupname;
+        this.memberName = memberName;
+    }
+
+    public String getGroupname() {
+        return groupname;
+    }
+
+    public String getMemberName() {
+        return memberName;
+    }
 }

@@ -2,25 +2,41 @@ package client;
 
 import bump.ContactInfo;
 
-import java.util.HashMap;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.Set;
 
 public class Coordinator {
-    // MAINTAIN A LIST OF INVITES AND STATUSES
-    private boolean inviteStatus; // True if can send invite, false if current invite still active
+    public record QueuedInvite(String contactName, ContactInfo inviteOutChannel) {}
+
+    private boolean inviteStatus;
     private int requiredAccepts;
     private String inviteName;
     private Group inviteGroup;
     private final Set<String> acceptedBy = new HashSet<>();
+    private final Deque<QueuedInvite> inviteQueue = new ArrayDeque<>();
 
     public Coordinator() {
         inviteStatus = true;
     }
 
+    public void queueInvite(String contactName, ContactInfo inviteOutChannel) {
+        inviteQueue.addLast(new QueuedInvite(contactName, inviteOutChannel));
+    }
+
+    public QueuedInvite pollNextInvite() {
+        return inviteQueue.pollFirst();
+    }
+
+    public boolean isQueued(String contactName) {
+        return inviteQueue.stream().anyMatch(q -> q.contactName().equals(contactName));
+    }
+
     public void invite(String inviteName, Group group, int requiredAccepts) {
-        if (!inviteStatus)
+        if (!inviteStatus) {
             throw new RuntimeException("Cannot invite while other member is being invited");
+        }
         this.inviteName = inviteName;
         this.inviteGroup = group;
         this.requiredAccepts = requiredAccepts;
@@ -29,8 +45,9 @@ public class Coordinator {
     }
 
     public boolean addAcceptanceAllReceived(ContactInfo contactInfo) {
-        if (!acceptedBy.add(contactInfo.getName()))   // duplicate accept: ignore
+        if (!acceptedBy.add(contactInfo.getName())) {
             return false;
+        }
 
         inviteGroup.addMember(contactInfo);
 

@@ -4,7 +4,6 @@ import bump.ContactInfo;
 import bump.IBump;
 import client.messages.*;
 import client.utils.SerializationUtils;
-import org.w3c.dom.Text;
 import server.ClusterConfig;
 import server.Crypto;
 import server.IServer;
@@ -12,29 +11,51 @@ import server.IServer;
 import javax.crypto.SecretKey;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.rmi.RemoteException;
 import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.util.*;
 
-// TODO unify the error codes
 public class Client {
+    public enum StatusCode {
+        OK(0),
+        INVALID_ARGUMENT(1),
+        NOT_FOUND(2),
+        NOT_COORDINATOR(3),
+        ALREADY_EXISTS(4),
+        SERVER_ERROR(5);
+
+        private final int code;
+
+        StatusCode(int code) {
+            this.code = code;
+        }
+
+        public int code() {
+            return code;
+        }
+    }
+
     private static final int TAG_BYTES = Crypto.randomLength / 8; // bits to bytes
 
-    // Has for each contact 2 keys, 2 idx's and 2 tags
-    // TODO maybe change contact name and groupname id to UID
     private final int n;
     private final String name;
     private final String UID;
     private final List<IServer> servers;
-    private final HashMap<String, KeyStore> contacts; // uses contact name as id
-    private final HashMap<String, Group> groups; // uses groupname as id
 
-    // Security parameter
+    // Keyed by UID internally, with name -> UID lookup maps for CLI convenience
+    private final Map<String, KeyStore> contactsByUid;
+    private final Map<String, String> contactUidByName;
+
+    private final Map<String, Group> groupsByUid;
+    private final Map<String, String> groupUidByName;
+
+    // Active chat state (stores target name or UID)
+    private String activeChatTarget;
+
     public Client(String name, int n, List<IServer> servers) {
         if (n <= 0) {
-            throw new IllegalArgumentException("n must be positieve");
+            throw new IllegalArgumentException("n must be positive");
         }
         if (servers == null || servers.isEmpty()) {
             throw new IllegalArgumentException("at least one partition server is required");
@@ -43,34 +64,86 @@ public class Client {
         this.UID = UUID.randomUUID().toString();
         this.n = n;
         this.servers = List.copyOf(servers);
-        this.contacts = new HashMap<>();
-        this.groups = new HashMap<>();
+        this.contactsByUid = new HashMap<>();
+        this.contactUidByName = new HashMap<>();
+        this.groupsByUid = new HashMap<>();
+        this.groupUidByName = new HashMap<>();
+        this.activeChatTarget = null;
     }
 
     private IServer serverFor(int idx) {
         return servers.get(Math.floorMod(idx, servers.size()));
     }
 
-    // TODO with entering and exiting a chat, to make reading message from a person/group more structured
-    public int send(String something, IMessage message) throws IOException {
-        if (contacts.get(something) == null)
-            return sendGroup(something, message);
-
-        return sendContact(something, message);
+    private KeyStore resolveContact(String nameOrUid) {
+        if (nameOrUid == null) {
+            return null;
+        }
+        if (contactsByUid.containsKey(nameOrUid)) {
+            return contactsByUid.get(nameOrUid);
+        }
+        String uid = contactUidByName.get(nameOrUid);
+        return uid != null ? contactsByUid.get(uid) : null;
     }
 
-    public int sendGroup(String groupname, IMessage message) throws IOException {
-        // Check if contact exists
-        if (message == null) {
-            return 1;
+    private Group resolveGroup(String nameOrUid) {
+        if (nameOrUid == null) {
+            return null;
+        }
+        if (groupsByUid.containsKey(nameOrUid)) {
+            return groupsByUid.get(nameOrUid);
+        }
+        String uid = groupUidByName.get(nameOrUid);
+        return uid != null ? groupsByUid.get(uid) : null;
+    }
+
+    private String resolveGroupUid(String nameOrUid) {
+        if (nameOrUid == null) {
+            return null;
+        }
+        if (groupsByUid.containsKey(nameOrUid)) {
+            return nameOrUid;
+        }
+        return groupUidByName.get(nameOrUid);
+    }
+
+    // --- Chat enter / exit ---
+
+    public String enterChat(String target) throws Exception {
+        if (resolveContact(target) == null && resolveGroup(target) == null) {
+            return null;
+        }
+        this.activeChatTarget = target;
+        return receive(target);
+    }
+
+    public void exitChat() {
+        this.activeChatTarget = null;
+    }
+
+    public String getActiveChatTarget() {
+        return activeChatTarget;
+    }
+
+    // --- Sending ---
+
+    public int send(String target, IMessage message) throws IOException {
+        if (resolveContact(target) == null) {
+            return sendGroup(target, message);
+        }
+        return sendContact(target, message);
+    }
+
+    public int sendGroup(String groupIdentifier, IMessage message) throws IOException {
+        if (message == null || groupIdentifier == null || groupIdentifier.isBlank()) {
+            return StatusCode.INVALID_ARGUMENT.code();
         }
 
-        Group group = groups.get(groupname);
+        Group group = resolveGroup(groupIdentifier);
         if (group == null) {
-            return 1;
+            return StatusCode.NOT_FOUND.code();
         }
 
-        // Choose next idx
         int idx_n = Crypto.generateRandomInt(n);
         byte[] tag_n = Crypto.generateRandomTag();
         byte[] mBytes = SerializationUtils.toByteArray(message);
@@ -82,43 +155,37 @@ public class Client {
                 .put(tag_n)
                 .array();
 
-        // Encrypt the plaintext
         byte[] u = Crypto.encrypt(group.getPersonalInfo().getK(), plain);
         byte[] hashedTag = Crypto.hashTag(group.getPersonalInfo().getTag());
 
-        // Call the write(idx_ab, u, tag_ab) using current idx and current tag values
         try {
-            int status = serverFor(group.getPersonalInfo().getIdx()).write(group.getPersonalInfo().getIdx(), u, hashedTag, group.countMembers() - 1);
+            int status = serverFor(group.getPersonalInfo().getIdx())
+                    .write(group.getPersonalInfo().getIdx(), u, hashedTag, group.countMembers() - 1);
             if (status != 0) {
-                return  1;
+                return StatusCode.SERVER_ERROR.code();
             }
         } catch (RemoteException e) {
             e.printStackTrace();
-            return 1;
+            return StatusCode.SERVER_ERROR.code();
         }
 
-        // Overwrite idx_ab and tag_ab for idx_n and tag_n
         group.getPersonalInfo().setIdx(idx_n);
         group.getPersonalInfo().setTag(tag_n);
-
-        // Generate new symmetric key
         group.getPersonalInfo().setK(Crypto.deriveKey(group.getPersonalInfo().getK()));
 
-        return 0;
+        return StatusCode.OK.code();
     }
 
-    public int sendContact(String contact, IMessage message) throws IOException {
-        // Check if contact exists
-        if (message == null) {
-            return 1;
+    public int sendContact(String contactIdentifier, IMessage message) throws IOException {
+        if (message == null || contactIdentifier == null || contactIdentifier.isBlank()) {
+            return StatusCode.INVALID_ARGUMENT.code();
         }
 
-        KeyStore ks = contacts.get(contact);
+        KeyStore ks = resolveContact(contactIdentifier);
         if (ks == null) {
-            return 1;
+            return StatusCode.NOT_FOUND.code();
         }
 
-        // Choose next idx
         int idx_n = Crypto.generateRandomInt(n);
         byte[] tag_n = Crypto.generateRandomTag();
         byte[] mBytes = SerializationUtils.toByteArray(message);
@@ -130,106 +197,116 @@ public class Client {
                 .put(tag_n)
                 .array();
 
-        // Encrypt the plaintext
         byte[] u = Crypto.encrypt(ks.getK_ab(), plain);
         byte[] hashedTag = Crypto.hashTag(ks.getTag_ab());
 
-        // Call the write(idx_ab, u, tag_ab) using current idx and current tag values
         try {
             int status = serverFor(ks.getIdx_ab()).write(ks.getIdx_ab(), u, hashedTag, 1);
             if (status != 0) {
-                return  1;
+                return StatusCode.SERVER_ERROR.code();
             }
         } catch (RemoteException e) {
             e.printStackTrace();
-            return 1;
+            return StatusCode.SERVER_ERROR.code();
         }
 
-        // Overwrite idx_ab and tag_ab for idx_n and tag_n
         ks.setIdx_ab(idx_n);
         ks.setTag_ab(tag_n);
-
-        // Generate new symmetric key
         ks.setK_ab(Crypto.deriveKey(ks.getK_ab()));
 
-        return 0;
+        return StatusCode.OK.code();
     }
 
-    // TODO check if possible to send accept message to coordinator via groupchat channels
+    // --- Message handling ---
+
     private String handleMessage(IMessage message) throws IOException {
-        if (message instanceof TextMessage) {
-            TextMessage m = (TextMessage) message;
+        if (message instanceof TextMessage m) {
             return m.getContent();
-        } else if (message instanceof AddMemberMessage) {
-            AddMemberMessage m = (AddMemberMessage) message;
+
+        } else if (message instanceof AddMemberMessage m) {
             String groupname = m.getGroupname();
-
-            // Add member to the group
-            System.out.println("AddMember " + groupname);
-            System.out.println("Groups " + groups.keySet());
-            Group group = groups.get(groupname);
-            group.addMember(m.getMemberContactInfo());
-
-            // Send back accept message with personal output channel
-            IMessage m1 = new AcceptMessage(groupname, m.getMemberName(), group.getPersonalInfo());
-            sendGroup(groupname, m1);
-            return "Received acceptance message from X for member Y in group Z";
-        } else if (message instanceof AcceptMessage) {
-            AcceptMessage m = (AcceptMessage) message;
-            // Check if you are coordinator of group from accept message
-            Group group = groups.get(m.getGroupname());
-
-            // If not the coordinator of the group skip this message
-            if (!group.getCoordinatorName().equals(name))
-                return "Acceptance of member X, but I am not the coordinator of this group";
-
-            // Add acceptance to invite
-            if (!group.getCoordinator().getInviteName().equals(m.getInviteName()))
-                return "Received acceptance of member, but member is not currently being invited";
-
-            // If so add keys
-            boolean status = group.getCoordinator().addAcceptanceAllReceived(m.getMemberContactInfo());
-
-            if (status) {
-                // Send invite message
-                IMessage m1 = new InviteMessage(m.getGroupname(), group.getCoordinator().getInviteGroup());
-
-                sendContact(m.getInviteName(), m1);
-
-                return "Accepted entering of member X into group Y";
+            Group group = resolveGroup(groupname);
+            if (group == null) {
+                return "Received AddMember for unknown group " + groupname;
             }
 
-            return "Acceptance received from X, but not all acceptances received to add member Y";
-        } else if (message instanceof InviteMessage) {
-            InviteMessage m = (InviteMessage) message;
-            // The group inside invite message is the new chatgroup
-            groups.put(m.getGroupname(), m.getGroup());
+            // Add invited member's output channel so we can receive their future group messages
+            group.addMember(m.getMemberContactInfo());
 
-            return "Received invite to group X";
-        } else if (message instanceof LeaveGroupChatMessage) {
-            // Remove output channel of this member from the input channels in the group
-            // TODO
+            // Send accept message back to coordinator over our group output channel
+            IMessage acceptMsg = new AcceptMessage(groupname, m.getMemberName(), group.getPersonalInfo());
+            int sendStatus = sendGroup(groupname, acceptMsg);
+            if (sendStatus != StatusCode.OK.code()) {
+                return "Failed to send acceptance for member " + m.getMemberName() + " in group " + groupname;
+            }
+            return "Sent acceptance for member " + m.getMemberName() + " in group " + groupname;
 
-            return "Received leave of member X from group Y";
+        } else if (message instanceof AcceptMessage m) {
+            Group group = resolveGroup(m.getGroupname());
+            if (group == null) {
+                return "Received acceptance for unknown group " + m.getGroupname();
+            }
+
+            if (!group.getCoordinatorName().equals(name)) {
+                return "Acceptance of member " + m.getInviteName() + ", but I am not the coordinator of this group";
+            }
+
+            Coordinator coordinator = group.getCoordinator();
+            if (coordinator == null || !m.getInviteName().equals(coordinator.getInviteName())) {
+                return "Received acceptance of member " + m.getInviteName() + ", but member is not currently being invited";
+            }
+
+            boolean allAccepted = coordinator.addAcceptanceAllReceived(m.getMemberContactInfo());
+            if (allAccepted) {
+                // Send group state to the newly accepted member via direct contact channel
+                IMessage inviteMsg = new InviteMessage(m.getGroupname(), coordinator.getInviteGroup());
+                sendContact(m.getInviteName(), inviteMsg);
+
+                // Start next queued invite if any exist
+                startNextQueuedInvite(m.getGroupname(), group);
+
+                return "Accepted entering of member " + m.getInviteName() + " into group " + m.getGroupname();
+            }
+
+            return "Acceptance received from " + m.getMemberContactInfo().getName()
+                    + " (" + coordinator.getCurrentAccepts() + "/" + coordinator.getRequiredAccepts() + ")";
+
+        } else if (message instanceof InviteMessage m) {
+            Group invitedGroup = m.getGroup();
+            String uid = UUID.randomUUID().toString();
+            groupsByUid.put(uid, invitedGroup);
+            groupUidByName.put(m.getGroupname(), uid);
+
+            return "Received invite to group " + m.getGroupname();
+
+        } else if (message instanceof LeaveGroupChatMessage m) {
+            Group group = resolveGroup(m.getGroupname());
+            if (group == null) {
+                return "Received leave for unknown group " + m.getGroupname();
+            }
+            group.getMembers().remove(m.getMemberName());
+            return "Received leave of member " + m.getMemberName() + " from group " + m.getGroupname();
+
         } else {
-            throw new RuntimeException("Message type is not recognized");
+            throw new RuntimeException("Message type is not recognized: " + message.getClass().getName());
         }
     }
 
-    public String receive(String something) throws Exception {
-        if (contacts.get(something) == null)
-            return receiveGroup(something);
-        return receiveContact(something);
+    // --- Receiving ---
+
+    public String receive(String target) throws Exception {
+        if (resolveContact(target) == null) {
+            return receiveGroup(target);
+        }
+        return receiveContact(target);
     }
 
-    public String receiveContact(String contact) throws IOException, ClassNotFoundException {
-        // Check
-        KeyStore ks = contacts.get(contact);
-
-        if (ks == null)
+    public String receiveContact(String contactIdentifier) throws IOException, ClassNotFoundException {
+        KeyStore ks = resolveContact(contactIdentifier);
+        if (ks == null) {
             return null;
+        }
 
-        // Call the get(idx, tag)
         byte[] u;
         try {
             u = serverFor(ks.getIdx_ba()).get(ks.getIdx_ba(), ks.getTag_ba());
@@ -238,18 +315,16 @@ public class Client {
             return null;
         }
 
-        // Check if new message
         if (u == null) {
             return null;
         }
 
-        byte[] r = Crypto.decrypt(ks.getK_ba(), u); // Call decrypt using Kab of u
+        byte[] r = Crypto.decrypt(ks.getK_ba(), u);
         int mLen = r.length - Integer.BYTES - TAG_BYTES;
         if (mLen < 0) {
             throw new IllegalStateException("Decrypted payload is shorter than expected header");
         }
 
-        // Split r and r contains m, idx_n and tag_n
         ByteBuffer buf = ByteBuffer.wrap(r);
         byte[] mBytes = new byte[mLen];
         buf.get(mBytes);
@@ -261,26 +336,21 @@ public class Client {
         byte[] tag_n = new byte[TAG_BYTES];
         buf.get(tag_n);
 
-        // Overwrite idx_ab with idx_n and tag_ab with tag_n
         ks.setIdx_ba(idx_n);
         ks.setTag_ba(tag_n);
-
-        // Generate new symmetric key
         ks.setK_ba(Crypto.deriveKey(ks.getK_ba()));
 
         return m;
     }
 
-    public String receiveGroup(String groupname) throws IOException, ClassNotFoundException {
-        // Check
-        Group group = groups.get(groupname);
-
-        if (group == null)
+    public String receiveGroup(String groupIdentifier) throws IOException, ClassNotFoundException {
+        Group group = resolveGroup(groupIdentifier);
+        if (group == null) {
             return null;
+        }
 
         List<String> messages = new ArrayList<>();
         for (ContactInfo memberContact : new ArrayList<>(group.getMembers().values())) {
-            // Call the get(idx, tag)
             byte[] u;
             try {
                 u = serverFor(memberContact.getIdx()).get(memberContact.getIdx(), memberContact.getTag());
@@ -289,18 +359,16 @@ public class Client {
                 return null;
             }
 
-            // Check if new message
             if (u == null) {
                 continue;
             }
 
-            byte[] r = Crypto.decrypt(memberContact.getK(), u); // Call decrypt using Kab of u
+            byte[] r = Crypto.decrypt(memberContact.getK(), u);
             int mLen = r.length - Integer.BYTES - TAG_BYTES;
             if (mLen < 0) {
                 throw new IllegalStateException("Decrypted payload is shorter than expected header");
             }
 
-            // Split r and r contains m, idx_n and tag_n
             ByteBuffer buf = ByteBuffer.wrap(r);
             byte[] mBytes = new byte[mLen];
             buf.get(mBytes);
@@ -312,144 +380,191 @@ public class Client {
             byte[] tag_n = new byte[TAG_BYTES];
             buf.get(tag_n);
 
-            // Overwrite idx_ab with idx_n and tag_ab with tag_n
             memberContact.setIdx(idx_n);
             memberContact.setTag(tag_n);
-
-            // Generate new symmetric key
             memberContact.setK(Crypto.deriveKey(memberContact.getK()));
 
-            messages.add(m);
+            messages.add("[" + memberContact.getName() + "] " + m);
         }
 
-        return messages.isEmpty() ? null : messages.toString();
+        return messages.isEmpty() ? null : String.join("\n", messages);
     }
 
-    public int addContact(String name, KeyStore keyStore) {
-        if (name == null || name.isBlank() || keyStore == null) {
-            return 1;
+    // --- Contacts & Groups ---
+
+    public int addContact(String contactName, KeyStore keyStore) {
+        if (contactName == null || contactName.isBlank() || keyStore == null) {
+            return StatusCode.INVALID_ARGUMENT.code();
         }
-        if (contacts.containsKey(name)) {
-            return 1;
+        if (contactUidByName.containsKey(contactName)) {
+            return StatusCode.ALREADY_EXISTS.code();
         }
 
-        this.contacts.put(name, keyStore);
+        String contactUid = UUID.randomUUID().toString();
+        contactsByUid.put(contactUid, keyStore);
+        contactUidByName.put(contactName, contactUid);
 
-        return 0;
+        return StatusCode.OK.code();
     }
 
     public String doBump(IBump bump) throws RemoteException {
-        // My own contact information
         SecretKey myKey = Crypto.generateSymmetricKey();
         int myIdx = Crypto.generateRandomInt(n);
         byte[] myTag = Crypto.generateRandomTag();
 
         ContactInfo myContact = new ContactInfo(name, UID, myKey, myIdx, myTag);
-
-        // Get remote conact information
         ContactInfo remoteContact = bump.exchange(myContact);
 
-        // If contact not yet exists, add contact
-        if (contacts.get(remoteContact.getName()) == null) {
+        if (resolveContact(remoteContact.getName()) == null) {
             KeyStore ks = new KeyStore(myContact, remoteContact);
             addContact(remoteContact.getName(), ks);
-
             return remoteContact.getName();
         }
 
         return null;
     }
 
-    private void createGroup(String name) {
+    private void createGroup(String groupName) {
         SecretKey myKey = Crypto.generateSymmetricKey();
         int idx_n = Crypto.generateRandomInt(n);
         byte[] tag_n = Crypto.generateRandomTag();
 
         ContactInfo myOutChannel = new ContactInfo(this.name, this.UID, myKey, idx_n, tag_n);
-        Group group = new Group(name, myOutChannel, this.name);
+        Group group = new Group(groupName, myOutChannel, this.name);
         Coordinator coordinator = new Coordinator();
-
         group.setCoordinator(coordinator);
 
-        groups.put(name, group);
+        String groupUid = UUID.randomUUID().toString();
+        groupsByUid.put(groupUid, group);
+        groupUidByName.put(groupName, groupUid);
     }
 
-    private String status(String invite, String groupname) {
-        Group group = groups.get(groupname);
+    public int leaveGroup(String groupIdentifier) throws IOException {
+        Group group = resolveGroup(groupIdentifier);
+        String groupUid = resolveGroupUid(groupIdentifier);
+        if (group == null || groupUid == null) {
+            return StatusCode.NOT_FOUND.code();
+        }
 
-        if (!group.getCoordinatorName().equals(name))
+        if (group.countMembers() > 1) {
+            IMessage leaveMsg = new LeaveGroupChatMessage(groupIdentifier, this.name);
+            int res = sendGroup(groupIdentifier, leaveMsg);
+            if (res != StatusCode.OK.code()) {
+                return res;
+            }
+        }
+
+        groupsByUid.remove(groupUid);
+        groupUidByName.values().removeIf(uid -> uid.equals(groupUid));
+        if (groupIdentifier.equals(activeChatTarget)) {
+            exitChat();
+        }
+
+        return StatusCode.OK.code();
+    }
+
+    private String status(String invitee, String groupIdentifier) {
+        Group group = resolveGroup(groupIdentifier);
+        if (group == null) {
+            return "Group does not exist";
+        }
+        if (!group.getCoordinatorName().equals(name)) {
             return null;
+        }
 
-        if (!group.getCoordinator().getInviteName().equals(invite))
-            return "Invite does not have an active invite pending";
-
-        boolean status = group.getCoordinator().getStatus();
-        int required = group.getCoordinator().getRequiredAccepts();
-        int current = group.getCoordinator().getCurrentAccepts();
-
-        return status ? "The invite was accepted" : "Currently " + current + "/" + required + " have accepted";
+        Coordinator coordinator = group.getCoordinator();
+        if (invitee.equals(coordinator.getInviteName())) {
+            boolean done = coordinator.getStatus();
+            int required = coordinator.getRequiredAccepts();
+            int current = coordinator.getCurrentAccepts();
+            return done ? "The invite was accepted" : "Currently " + current + "/" + required + " have accepted";
+        }
+        if (coordinator.isQueued(invitee)) {
+            return "Invite is queued (waiting for " + coordinator.getInviteName() + ")";
+        }
+        return "Invitee does not have an active or queued invite pending";
     }
 
-    // TODO: make queue for following invites
-    private int invite(String contact, String groupname) throws IOException {
-        Group group = groups.get(groupname);
+    private int invite(String contactIdentifier, String groupIdentifier) throws IOException {
+        Group group = resolveGroup(groupIdentifier);
+        if (group == null) {
+            return StatusCode.NOT_FOUND.code();
+        }
+        if (!group.getCoordinatorName().equals(name)) {
+            return StatusCode.NOT_COORDINATOR.code();
+        }
+        if (resolveContact(contactIdentifier) == null) {
+            return StatusCode.NOT_FOUND.code();
+        }
 
-        if (!group.getCoordinatorName().equals(name))
-            return 1;
-
-        KeyStore ks = contacts.get(contact);
-
-        if (ks == null)
-            return 2;
-
-        // First send add member messages to everyone
         Coordinator coordinator = group.getCoordinator();
-        if (!coordinator.getStatus())
-            return 3;
 
-        // Output stream for the invite
+        // Output channel for the invited member
         SecretKey key = Crypto.generateSymmetricKey();
         int idx = Crypto.generateRandomInt(n);
         byte[] tag = Crypto.generateRandomTag();
+        ContactInfo inviteOutChannel = new ContactInfo(contactIdentifier, key, idx, tag);
 
-        ContactInfo inviteOutChannel = new ContactInfo(contact, key, idx, tag);
+        if (!coordinator.getStatus()) {
+            // Queue the invite; it will start automatically once the active invite finishes
+            coordinator.queueInvite(contactIdentifier, inviteOutChannel);
+            return StatusCode.OK.code();
+        }
+
+        startInviteProcess(groupIdentifier, group, contactIdentifier, inviteOutChannel);
+        return StatusCode.OK.code();
+    }
+
+    private void startInviteProcess(String groupIdentifier, Group group, String contactIdentifier, ContactInfo inviteOutChannel) throws IOException {
+        Coordinator coordinator = group.getCoordinator();
         int requiredAccepts = group.countMembers();
-
         Group inviteGroup = group.createSendableGroup(inviteOutChannel);
-        coordinator.invite(contact, inviteGroup , requiredAccepts);
 
+        coordinator.invite(contactIdentifier, inviteGroup, requiredAccepts);
 
-        // Send acceptance message to each member
-        // Also send accept message to oneself
-        AcceptMessage acceptm = new AcceptMessage(groupname, contact, group.getPersonalInfo());
-        handleMessage(acceptm);
+        // Self-accept immediately as coordinator
+        AcceptMessage selfAccept = new AcceptMessage(groupIdentifier, contactIdentifier, group.getPersonalInfo());
+        handleMessage(selfAccept);
 
-        // If there is more member than myself in the group
-        if (requiredAccepts != 1) {
-            IMessage message = new AddMemberMessage(groupname, contact, inviteOutChannel);
-            sendGroup(groupname, message);
+        // Broadcast AddMemberMessage to existing members if any
+        if (requiredAccepts > 1) {
+            IMessage addMsg = new AddMemberMessage(groupIdentifier, contactIdentifier, inviteOutChannel);
+            sendGroup(groupIdentifier, addMsg);
         }
 
         group.addMember(inviteOutChannel);
-
-        return 0;
     }
+
+    private void startNextQueuedInvite(String groupIdentifier, Group group) throws IOException {
+        Coordinator coordinator = group.getCoordinator();
+        Coordinator.QueuedInvite next = coordinator.pollNextInvite();
+        if (next != null) {
+            startInviteProcess(groupIdentifier, group, next.contactName(), next.inviteOutChannel());
+        }
+    }
+
+    // --- CLI ---
 
     private void console(Scanner scanner, IBump bump) throws Exception {
         System.out.println(
                 """
-                        Commandss:
-                            send <contact/group> <message>
-                            receive <contact>
-                            bump
-                            group <groupname>
-                            invite <contact> <groupname>
-                            status <contact> <groupname>
-                            leave <groupname>
-                            exit
+                Commands:
+                    enter <contact/group>
+                    back
+                    send <contact/group> <message>   (or: send <message> inside a chat)
+                    receive [contact/group]          (optional target when inside a chat)
+                    bump
+                    group <groupname>
+                    invite <contact> <groupname>
+                    status <contact> <groupname>
+                    leave <groupname>
+                    exit
                 """
         );
         while (scanner.hasNextLine()) {
+            String prompt = activeChatTarget != null ? "[" + activeChatTarget + "] > " : "> ";
+            System.out.print(prompt);
+
             String line = scanner.nextLine().trim();
             if (line.isEmpty()) {
                 continue;
@@ -458,27 +573,62 @@ public class Client {
                 break;
             }
 
-            if (line.startsWith("send ")) {
-                String[] parts = line.split("\\s+", 3);
-                if (parts.length < 3) {
-                    System.out.println("User: send <contact> <message>");
-                    continue;
-                }
-                IMessage m = new TextMessage(parts[2]);
-                int res = send(parts[1], m);
-                System.out.println(res == 0 ? "Send." : "Send error");
-            } else if (line.startsWith("receive ")) {
+            if (line.startsWith("enter ")) {
                 String[] parts = line.split("\\s+", 2);
                 if (parts.length < 2) {
-                    System.out.println("User: receive <contacts>");
+                    System.out.println("Usage: enter <contact/group>");
                     continue;
                 }
-                String msg = receive(parts[1]);
-                System.out.println(msg != null ? "Receiver: " + msg : "No new message");
+                if (resolveContact(parts[1]) == null && resolveGroup(parts[1]) == null) {
+                    System.out.println("Unknown contact or group: " + parts[1]);
+                    continue;
+                }
+                String initialMsgs = enterChat(parts[1]);
+                System.out.println("Entered chat with: " + parts[1]);
+                if (initialMsgs != null) {
+                    System.out.println(initialMsgs);
+                }
+
+            } else if (line.equalsIgnoreCase("back")) {
+                if (activeChatTarget == null) {
+                    System.out.println("Not currently in a chat.");
+                } else {
+                    System.out.println("Exited chat with: " + activeChatTarget);
+                    exitChat();
+                }
+
+            } else if (line.startsWith("send ")) {
+                String target;
+                String content;
+                if (activeChatTarget != null) {
+                    target = activeChatTarget;
+                    content = line.substring(5).trim();
+                } else {
+                    String[] parts = line.split("\\s+", 3);
+                    if (parts.length < 3) {
+                        System.out.println("Usage: send <contact/group> <message>");
+                        continue;
+                    }
+                    target = parts[1];
+                    content = parts[2];
+                }
+                int res = send(target, new TextMessage(content));
+                System.out.println(res == StatusCode.OK.code() ? "Sent." : "Send error (code " + res + ")");
+
+            } else if (line.equals("receive") || line.startsWith("receive ")) {
+                String[] parts = line.split("\\s+", 2);
+                String target = parts.length == 2 ? parts[1] : activeChatTarget;
+                if (target == null) {
+                    System.out.println("Usage: receive <contact/group>");
+                    continue;
+                }
+                String msg = receive(target);
+                System.out.println(msg != null ? "Received:\n" + msg : "No new message");
+
             } else if (line.startsWith("group ")) {
                 String[] parts = line.split("\\s+", 2);
                 if (parts.length < 2) {
-                    System.out.println("User: group <groupname>");
+                    System.out.println("Usage: group <groupname>");
                     continue;
                 }
                 createGroup(parts[1]);
@@ -487,26 +637,43 @@ public class Client {
             } else if (line.startsWith("invite ")) {
                 String[] parts = line.split("\\s+", 3);
                 if (parts.length < 3) {
-                    System.out.println("User: invite <contact> <groupname>");
+                    System.out.println("Usage: invite <contact> <groupname>");
                     continue;
                 }
-                invite(parts[1], parts[2]);
-                System.out.println("Invited: " + parts[1] + " to: " + parts[2]);
+                int res = invite(parts[1], parts[2]);
+                if (res == StatusCode.OK.code()) {
+                    System.out.println("Invited (or queued): " + parts[1] + " to: " + parts[2]);
+                } else {
+                    System.out.println("Invite failed with code: " + res);
+                }
+
             } else if (line.startsWith("status ")) {
                 String[] parts = line.split("\\s+", 3);
                 if (parts.length < 3) {
-                    System.out.println("User: status <contact> <groupname>");
+                    System.out.println("Usage: status <contact> <groupname>");
                     continue;
                 }
                 String status = status(parts[1], parts[2]);
                 System.out.println("Status: " + parts[1] + " into: " + parts[2] + " is " + status);
+
+            } else if (line.startsWith("leave ")) {
+                String[] parts = line.split("\\s+", 2);
+                if (parts.length < 2) {
+                    System.out.println("Usage: leave <groupname>");
+                    continue;
+                }
+                int res = leaveGroup(parts[1]);
+                System.out.println(res == StatusCode.OK.code()
+                        ? "Left group: " + parts[1]
+                        : "Leave failed with code: " + res);
+
             } else if (line.startsWith("bump")) {
                 String newContact = doBump(bump);
-
-                if (newContact == null)
+                if (newContact == null) {
                     System.out.println("Contact already exists.");
-                else
+                } else {
                     System.out.println("Made contact to " + newContact);
+                }
 
             } else {
                 System.out.println("Unknown command");
@@ -543,7 +710,6 @@ public class Client {
             Registry bumpReg = LocateRegistry.getRegistry(bumpHost, bumpPort);
             IBump bump = (IBump) bumpReg.lookup(ClusterConfig.BUMP_BINDING);
 
-            // Choose your own name
             Scanner scanner = new Scanner(System.in);
             String name;
             System.out.println("Enter your name:");
