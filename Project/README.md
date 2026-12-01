@@ -29,12 +29,13 @@ The default setup is for processes on one machine. RMI also exports a separate o
 
 # TODO
 - Make interactive TUI
-   - Where you can enter a groupchat or a private chat
-   - Remember the chat history you have received before
-- Cleanup some code (mainly optimizing code in the client class)
-- Use UID's for addressing contacts and groupchats instead of names, since these are unique, in order to contact someone or a group translate the name to a UID
+   - Remember the chat history you have received before, so when entering a chat it loads the previously received messages as reference
+   - At the top of the TUI (CLI) make it so that it shows who you are sending and receiving from (groupchat or private and its name) this remains static like
+   - Make it feel like a chat terminal
 - Pretty print receives and send with something like
-  - Alice > ....
-  - Bob@groupname > ....
+  - Alice > .... (when received a chat from Alice in private channel)
+  - Bob > ... (this text should show (if I am bob) when I am typing a command or message)
+  - Bob@groupname > .... (when i send a message in the groupchat)
 - Add timestamps to textmessages so they can be printed in order
+  - Maybe also add the timestamp of the message to the the printed message in the CLI
 - Receiving a message from a group or contact should follow the whole chain of messages until no new messages
