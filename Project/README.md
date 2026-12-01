@@ -25,17 +25,3 @@ Servers keep cells in memory, so restarting one loses its data. Clients also kee
 Reading a message removes it from the server. If the reply is lost, retrying the read will not return that already removed message; this operation is not safe to retry blindly.
 
 The default setup is for processes on one machine. RMI also exports a separate object port in each server stub; a multi-machine deployment must advertise a reachable host and allow that port through its network configuration.
-
-
-# TODO
-- Make interactive TUI
-   - Remember the chat history you have received before, so when entering a chat it loads the previously received messages as reference
-   - At the top of the TUI (CLI) make it so that it shows who you are sending and receiving from (groupchat or private and its name) this remains static like
-   - Make it feel like a chat terminal
-- Pretty print receives and send with something like
-  - Alice > .... (when received a chat from Alice in private channel)
-  - Bob > ... (this text should show (if I am bob) when I am typing a command or message)
-  - Bob@groupname > .... (when i send a message in the groupchat)
-- Add timestamps to textmessages so they can be printed in order
-  - Maybe also add the timestamp of the message to the the printed message in the CLI
-- Receiving a message from a group or contact should follow the whole chain of messages until no new messages
