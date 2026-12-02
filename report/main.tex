@@ -23,6 +23,7 @@
 \usepackage{microtype}
 \PassOptionsToPackage{hyphens}{url} 
 \usepackage{xurl}
+\usepackage{soul}
 \usepackage[
 backend=biber,
 style=ieee,
@@ -45,7 +46,11 @@ right=1.5cm
 
 \makeglossaries
 
-\addbibresource{./sources.bib}
+\sethlcolor{yellow!30}
+
+\newcommand{\todo}[1]{%
+	\textcolor{red}{TODO: \hl{#1}}%
+}
 
 \linespread{1.2}
 \setlength{\parskip}{4pt}
@@ -87,18 +92,48 @@ right=1.5cm
 	\maketitle
 	
 	\section{Relevant Design Decisions}
+	\todo{Some general design decisions, this can be short}
 	
-	\subsection{Extensions}
+	\subsection{Groupchat}
+	\todo{Explain the working of our group chat protocol, and also some images to help explain it}
 	
 	\section{SWOT analysis}
+	\todo{}
 	
 	\subsection*{Strengths}
 	
+	\todo{}
+	
 	\subsection*{Weaknesses}
 	
+	For our group chat protocol we assume all active an co-operative group-members. We assume that each member upon receiving an "AddMemberMessage" will accept this message an construct a valid "AcceptMemberMember" to send back to the coordinator.
+	
+	Possible problems that might occur with a "malicious"/inactive member:
+	\begin{enumerate}
+		\item This member never sends an "AcceptMemberMessage" to the coordinator whom:
+		\subitem Keeps waiting for for an acceptance of all member indefinitely
+		\subitem Cannot process the next invitee whom is stuck in the queue until the current invitee has been accepted
+		\item This member does not want the invitee to join the groupchat, and again does not send an "AcceptMemberMessage"
+		\item ...
+	\end{enumerate}
+	
 	\subsection*{Opportunities}
+	Some of the problems discussed before that might occur in our group chat protocol may actually be easily mitigated and can (with some modifications) be added to our current implementation.
+	
+	\textbf{Problem: inactive user} \\
+	Instead of waiting at the coordinator until all acceptance message have been received, we can incrementally let our invitee know when a member has accepted its invite containing the output channel of this member.
+	
+	This will result in almost no waiting times for no one and even if a member is either inactive or does not want this member to join. This new invitee will be able to read all messages send by all members that accepted the invite and just won't be able to read the ones send by the others.
+	
+	Note: this will result in inconsistencies in the group chat, but should not lead to major problems
+	
+	\textbf{Problem: invitee stuck in queue} \\
+	This problem is easily solved by implementing previous additions, but we can also construct a data structure that maintains a invitee-acceptance table so we can track multiple invitee statuses.
 	
 	\subsection*{Threats}
+	\todo{possible security threats with the added group chat and maybe also some threats with i.e. members whom are not the coordinator will act as coordinator, other bad behaving members}
+	
+	\todo{Maybe also some threats with our added lifetimes that may expose possible overflows in our server database because the user might set these values under malicious intent}
 	
 	\section{Sources}
 	Github link: \url{https://github.com/AnthonyTacquet/Bulletin-Board}

@@ -61,6 +61,9 @@ public class Server extends UnicastRemoteObject implements IServer {
             return 1;
         }
 
+        if (lifetime == 0)
+            return 0;
+
         List<Cell> bucket = bucketFor(idx);
         if (bucket == null) {
             return 1;
