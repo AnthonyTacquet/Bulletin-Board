@@ -1,4 +1,4 @@
-\documentclass[a4paper,11pt]{article}
+\documentclass[twocolumn,a4paper,11pt]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage[english]{babel}
@@ -52,8 +52,8 @@ right=1.5cm
 	\textcolor{red}{TODO: \hl{#1}}%
 }
 
-\linespread{1.2}
-\setlength{\parskip}{4pt}
+\linespread{1}
+\setlength{\parskip}{2pt}
 \setlength{\parindent}{10pt}
 
 % --- Page style ---
@@ -75,8 +75,6 @@ right=1.5cm
 		{\normalsize \@author \par}
 		\vspace{0.3em}
 		{\small \@date \par}
-		\vspace{0.6em}
-		\includegraphics[height=1.6cm]{images/Sedesucl.jpg}
 	\end{center}
 	\vspace{0.5em}
 	\hrule
@@ -89,7 +87,11 @@ right=1.5cm
 \date{November 2027}
 
 \begin{document}
-	\maketitle
+	\twocolumn[
+	\begin{@twocolumnfalse}
+		\maketitle
+	\end{@twocolumnfalse}
+	]
 	
 	\section{Relevant Design Decisions}
 	Two clients can exchange the information they need to start a conversation via a separate bump service.
@@ -110,15 +112,17 @@ right=1.5cm
 
 	\begin{figure}[H]
 		\centering
-		\begin{tikzpicture}[font=\small]
-			\foreach \x/\person in {0/Alice (coordinator),5/Bob (member),10/Carol (invitee)} {
-				\node at (\x,0) {\person};
-				\draw[dashed,gray] (\x,-0.25) -- (\x,-2.45);
-			}
-			\draw[->] (0,-0.75) -- node[above] {Announce Carol's channel} (5,-0.75);
-			\draw[->] (5,-1.45) -- node[above] {Accept with Bob's channel} (0,-1.45);
-			\draw[->] (0,-2.15) -- node[above,fill=white] {Send invitation and channel details} (10,-2.15);
-		\end{tikzpicture}
+		\resizebox{\columnwidth}{!}{%	
+			\begin{tikzpicture}[font=\small]
+				\foreach \x/\person in {0/Alice (coordinator),5/Bob (member),10/Carol (invitee)} {
+					\node at (\x,0) {\person};
+					\draw[dashed,gray] (\x,-0.25) -- (\x,-2.45);
+				}
+				\draw[->] (0,-0.75) -- node[above] {Announce Carol's channel} (5,-0.75);
+				\draw[->] (5,-1.45) -- node[above] {Accept with Bob's channel} (0,-1.45);
+				\draw[->] (0,-2.15) -- node[above,fill=white] {Send invitation and channel details} (10,-2.15);
+			\end{tikzpicture}
+		}
 		\caption{Alice invites Carol to a group she already shares with Bob. The first two messages use group channels. The final invitation uses Alice and Carol's one-to-one channel.}
 	\end{figure}
 
@@ -157,7 +161,7 @@ right=1.5cm
 		\subitem Keeps waiting for for an acceptance of all member indefinitely
 		\subitem Cannot process the next invitee whom is stuck in the queue until the current invitee has been accepted
 		\item This member does not want the invitee to join the groupchat, and again does not send an "AcceptMemberMessage"
-		\item ...
+		\item \todo{Check if other possible problems}
 	\end{enumerate}
 	
 	\subsection{Opportunities}
