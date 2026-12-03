@@ -112,8 +112,8 @@ right=1.5cm
 
 	\begin{figure}[H]
 		\centering
-		\resizebox{\columnwidth}{!}{%	
-			\begin{tikzpicture}[font=\small]
+		\resizebox{\columnwidth}{!}{%
+			\begin{tikzpicture}
 				\foreach \x/\person in {0/Alice (coordinator),5/Bob (member),10/Carol (invitee)} {
 					\node at (\x,0) {\person};
 					\draw[dashed,gray] (\x,-0.25) -- (\x,-2.45);
