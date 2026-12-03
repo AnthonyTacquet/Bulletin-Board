@@ -20,7 +20,7 @@
 \usepackage{glossaries}
 \usepackage{placeins}
 \usepackage{stfloats}
-\usepackage{microtype}
+\usepackage[expansion=false]{microtype}
 \PassOptionsToPackage{hyphens}{url} 
 \usepackage{xurl}
 \usepackage{soul}
@@ -92,21 +92,64 @@ right=1.5cm
 	\maketitle
 	
 	\section{Relevant Design Decisions}
-	\todo{Some general design decisions, this can be short}
+	Two clients can exchange the information they need to start a conversation via a separate bump service.
+	Clients encrypt their messages and leave them in board cells for the other client to read.
+	Each encrypted message includes the location of the next cell, so both clients can follow the conversation as it moves across the board.
+	We split the cells across servers using the cell index modulo the number of servers.
 	
 	\subsection{Groupchat}
-	\todo{Explain the working of our group chat protocol, and also some images to help explain it}
+	Each member has an outgoing channel for that group.
+	To follow a channel, the other members keep track of its current board cell, tag and encryption key.
+	The coordinator of a group is the client that created the group.
+
+	\subsubsection{Joining a group.} 
+	The coordinator can invite an existing contact.
+	It creates an outgoing channel for the member, records its own acceptance and announces the new channel to the group.
+	The client of a member saves the channel and automatically replies with its own channel details when an existing member reads the announcement.
+	The coordinator sends the newcomer all the channel details over their one-to-one chat when every current member has replied.
+
+	\begin{figure}[H]
+		\centering
+		\begin{tikzpicture}[font=\small]
+			\foreach \x/\person in {0/Alice (coordinator),5/Bob (member),10/Carol (invitee)} {
+				\node at (\x,0) {\person};
+				\draw[dashed,gray] (\x,-0.25) -- (\x,-2.45);
+			}
+			\draw[->] (0,-0.75) -- node[above] {Announce Carol's channel} (5,-0.75);
+			\draw[->] (5,-1.45) -- node[above] {Accept with Bob's channel} (0,-1.45);
+			\draw[->] (0,-2.15) -- node[above,fill=white] {Send invitation and channel details} (10,-2.15);
+		\end{tikzpicture}
+		\caption{Alice invites Carol to a group she already shares with Bob. The first two messages use group channels. The final invitation uses Alice and Carol's one-to-one channel.}
+	\end{figure}
+
+	\subsubsection{Sending and leaving.} 
+	In this three-person group, Carol writes her encrypted message once and sets its read count to two( amount of members -1).
+	Alice and Bob each read the content and the location of the next cell from Carol's channel.
+	The server reduces the count on each successful read and removes the message when the count reaches zero.
+	The client of Carol posts a leave message when Carol leaves.
+	Alice and Bob remove her channel from their local member lists when they read it.
 	
 	\section{SWOT analysis}
 	\todo{}
 	
-	\subsection*{Strengths}
+	\subsection{Strengths}
 	
-	\todo{}
+	\begin{enumerate}
+		\item \textbf{Message privacy.} Clients encrypt messages before writing them to the board. The board servers can store and return a message without seeing its contents.
+		\item \textbf{Direct routing.} Each client uses the cell index to work out which server holds a message. This avoids an extra lookup for every read and write.
+		\item \textbf{Efficient group messaging.} A sender writes one copy of a group message, even when several members need to read it. The board removes that copy once the number of successful reads reaches the count set by the sender.
+	\end{enumerate}
 	
-	\subsection*{Weaknesses}
-	
-	For our group chat protocol we assume all active an co-operative group-members. We assume that each member upon receiving an "AddMemberMessage" will accept this message an construct a valid "AcceptMemberMember" to send back to the coordinator.
+	\subsection{Weaknesses}
+	Clients keep their channel details in memory.
+	This means that it loses the keys and cell locations for their conversation if crashes or restarts.
+	The other client still checks the old channel and cannot receive new messages from it through the original connection.
+	Running \texttt{bump} again does not restore the connection because the other client recognizes the name, 
+	displays \texttt{Contact already exists.} and keeps the old channel details.
+	\\\\
+	For our group chat protocol we assume all active an co-operative group-members.
+	We assume that each member upon receiving an "AddMemberMessage" will accept this message an construct a valid
+	"AcceptMemberMember" to send back to the coordinator.
 	
 	Possible problems that might occur with a "malicious"/inactive member:
 	\begin{enumerate}
@@ -117,20 +160,20 @@ right=1.5cm
 		\item ...
 	\end{enumerate}
 	
-	\subsection*{Opportunities}
+	\subsection{Opportunities}
 	Some of the problems discussed before that might occur in our group chat protocol may actually be easily mitigated and can (with some modifications) be added to our current implementation.
 	
-	\textbf{Problem: inactive user} \\
+	\subsubsection{Problem: inactive user}
 	Instead of waiting at the coordinator until all acceptance message have been received, we can incrementally let our invitee know when a member has accepted its invite containing the output channel of this member.
 	
 	This will result in almost no waiting times for no one and even if a member is either inactive or does not want this member to join. This new invitee will be able to read all messages send by all members that accepted the invite and just won't be able to read the ones send by the others.
 	
 	Note: this will result in inconsistencies in the group chat, but should not lead to major problems
 	
-	\textbf{Problem: invitee stuck in queue} \\
+	\subsubsection{Problem: invitee stuck in queue}
 	This problem is easily solved by implementing previous additions, but we can also construct a data structure that maintains a invitee-acceptance table so we can track multiple invitee statuses.
 	
-	\subsection*{Threats}
+	\subsection{Threats}
 	\todo{possible security threats with the added group chat and maybe also some threats with i.e. members whom are not the coordinator will act as coordinator, other bad behaving members}
 	
 	\todo{Maybe also some threats with our added lifetimes that may expose possible overflows in our server database because the user might set these values under malicious intent}
