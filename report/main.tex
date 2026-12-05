@@ -62,7 +62,7 @@ right=1.5cm
 
 \fancyhead[L]{\textbf{Bulletin-Board}}
 \fancyfoot[L]{AJ 26–27}
-\fancyfoot[C]{Anthony Tacquet}
+\fancyfoot[C]{Anthony Tacquet, Baptist Possenier, Matthieu De Vriese}
 \fancyfoot[R]{\thepage}
 \setlength{\headheight}{15pt}
 
@@ -134,7 +134,7 @@ right=1.5cm
 	Alice and Bob remove her channel from their local member lists when they read it.
 	
 	\section{SWOT analysis}
-	\todo{}
+	This SWOT analysis evaluated the strengths, weaknesses, opportunities and threats of the "Bulletin-Board" design, with particular attention to the group chat protocol and client-server interactions. It highlights where the current architecture is efficient and privacy-preserving, where assumptions and state handling create bottlenecks and how targeted protocol refinements and input validation can address operational and security risks.
 	
 	\subsection{Strengths}
 	
@@ -161,7 +161,6 @@ right=1.5cm
 		\subitem Keeps waiting for for an acceptance of all member indefinitely
 		\subitem Cannot process the next invitee whom is stuck in the queue until the current invitee has been accepted
 		\item This member does not want the invitee to join the groupchat, and again does not send an "AcceptMemberMessage"
-		\item \todo{Check if other possible problems}
 	\end{enumerate}
 	
 	\subsection{Opportunities}
@@ -178,9 +177,9 @@ right=1.5cm
 	This problem is easily solved by implementing previous additions, but we can also construct a data structure that maintains a invitee-acceptance table so we can track multiple invitee statuses.
 	
 	\subsection{Threats}
-	\todo{possible security threats with the added group chat and maybe also some threats with i.e. members whom are not the coordinator will act as coordinator, other bad behaving members}
+	Adding group chat functionality and assuming cooperative peers introduced several security and reliability threats. Non-coordinator members could act as or impersonate a coordinator by forging membership announcements or sending conflicting channel updates, resulting in a split or inconsistent view of the group. Misbehaving or inactive members can stall onboarding by withholding acceptance messages, advertise invalid or stale channel details to disrupt reading, or cause message desynchronization through inconsistent reads and leaves. Finally a compromised or malicious coordinator could selectively withhold  channel information, leak group metadata during direct invitations or leave peers with conflicting membership states.
 	
-	\todo{Maybe also some threats with our added lifetimes that may expose possible overflows in our server database because the user might set these values under malicious intent}
+	User-controlled message lifetimes can also introduce server-side threats if not strictly validated. A malicious client could supply extreme or malformed lifetime values to trigger integer or buffer overflows in the server database, leading to corrupted records, unexpected crashed, or denial of service. Additionally, excessively long lifetimes could cause messages to linger and exhaust storage resources, while overly short or invalid values might prematurely drop messages and disrupt delivery.
 	
 	\section{Sources}
 	Github link: \url{https://github.com/AnthonyTacquet/Bulletin-Board}
