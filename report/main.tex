@@ -18,6 +18,7 @@
 \usepackage[normalem]{ulem}
 \usepackage{acronym}
 \usepackage{glossaries}
+\usepackage{hyperref}
 \usepackage{placeins}
 \usepackage{stfloats}
 \usepackage[expansion=false]{microtype}
@@ -65,7 +66,7 @@ right=1.5cm
 
 \fancyhead[L]{\textbf{Bulletin-Board}}
 \fancyfoot[L]{AJ 26–27}
-\fancyfoot[C]{Anthony Tacquet, Baptist Possenier, Matthieu De Vriese}
+\fancyfoot[C]{Anthony Tacquet, Baptist Possenier, Mathieu De Vriese}
 \fancyfoot[R]{\thepage}
 \setlength{\headheight}{15pt}
 
@@ -86,8 +87,8 @@ right=1.5cm
 \makeatother
 
 \title{Bulletin-Board}
-\author{Anthony Tacquet, Baptist Possenier, Matthieu De Vriese (MEIinf)}
-\date{November 2027}
+\author{Anthony Tacquet, Baptist Possenier, Mathieu De Vriese (MEIinf)}
+\date{November 2026}
 
 \begin{document}
 	\twocolumn[
@@ -96,24 +97,23 @@ right=1.5cm
 	\end{@twocolumnfalse}
 	]
 	
-	\section{Relevant Design Decisions}
+	\section{Relevant design decisions}
 	Two clients can exchange the information they need to start a conversation via a separate bump service.
 	Clients encrypt their messages and leave them in board cells for the other client to read.
 	Each encrypted message includes the location of the next cell, so both clients can follow the conversation as it moves across the board.
 	We split the cells across servers using the cell index modulo the number of servers.
 	
-	\subsection{Groupchat}
-	Each member has an outgoing channel for that group.
-	To follow a channel, the other members keep track of its current board cell, tag and encryption key.
-	The coordinator of a group is the client that created the group.
+	\subsection{Group chat}
+	In a group chat each member has an outgoing channel for that group and maintains multiple incoming channels. In order to receive messages from the group chat, a member must follow all other members outgoing channels (or it's own incomming channels) and collect their messages. A group chat has only one coordinator, and this is the member that created the group in the first place.
+	
+	\noindent \textit{Note: an outgoing channels is a channel used for sending messages, this lines up with an incoming channel for another person/member.}
 
 	\subsubsection{Joining a group.} 
-	The coordinator can invite an existing contact.
-	It creates an outgoing channel for the member, records its own acceptance and announces the new channel to the group.
-	The client of a member saves the channel and automatically replies with its own channel details when an existing member reads the announcement.
-	The coordinator sends the newcomer all the channel details over their one-to-one chat when every current member has replied.
+	The coordinator can only invite existing contacts to a group it created beforehand. The coordinator creates an outgoing channel for this new member, and maintains a list of "MemberAcceptanceMessages" for this invitee. A member saves the outgoing channel of this new member (as an incoming channel) and automatically replies with its own outgoing channel (and increments the lifetime for upcoming messages). 
+	
+	When the coordinator received all "AcceptanceMessages" it send an "InviteMessage" to the new member containing it's own outgoing channel and a list of all incoming channels \autoref{fig:communication}.
 
-	\begin{figure}[H]
+	\begin{figure}[!htbp]
 		\centering
 		\resizebox{\columnwidth}{!}{%
 			\begin{tikzpicture}
@@ -127,10 +127,11 @@ right=1.5cm
 			\end{tikzpicture}
 		}
 		\caption{Alice invites Carol to a group she already shares with Bob. The first two messages use group channels. The final invitation uses Alice and Carol's one-to-one channel.}
+		\label{fig:communication}
 	\end{figure}
 
 	\subsubsection{Sending and leaving.} 
-	In this three-person group, Carol writes her encrypted message once and sets its read count to two( amount of members -1).
+	In this three-person group, Carol writes her encrypted message once and sets its read count to two (\(\#members-1\)).
 	Alice and Bob each read the content and the location of the next cell from Carol's channel.
 	The server reduces the count on each successful read and removes the message when the count reaches zero.
 	The client of Carol posts a leave message when Carol leaves.
@@ -148,22 +149,21 @@ right=1.5cm
 	\end{enumerate}
 	
 	\subsection{Weaknesses}
-	Clients keep their channel details in memory.
-	This means that it loses the keys and cell locations for their conversation if crashes or restarts.
-	The other client still checks the old channel and cannot receive new messages from it through the original connection.
-	Running \texttt{bump} again does not restore the connection because the other client recognizes the name, 
-	displays \texttt{Contact already exists.} and keeps the old channel details.
-	\\\\
+	In order to simulate our implementation we use a service called "BumpService" that a client can use in order to virtually bump into each other.
+	
 	For our group chat protocol we assume all active an co-operative group-members.
 	We assume that each member upon receiving an "AddMemberMessage" will accept this message an construct a valid
 	"AcceptMemberMember" to send back to the coordinator.
 	
 	Possible problems that might occur with a "malicious"/inactive member:
-	\begin{enumerate}
+	\begin{enumerate}[leftmargin=*, itemsep=3pt, topsep=3pt]
 		\item This member never sends an "AcceptMemberMessage" to the coordinator whom:
-		\subitem Keeps waiting for for an acceptance of all member indefinitely
-		\subitem Cannot process the next invitee whom is stuck in the queue until the current invitee has been accepted
-		\item This member does not want the invitee to join the groupchat, and again does not send an "AcceptMemberMessage"
+		\begin{itemize}[nosep, leftmargin=12pt]
+			\item Keeps waiting for for an acceptance of all member indefinitely
+			\item Cannot process the next invitee whom is stuck in the queue until the current invitee has been accepted
+		\end{itemize}
+		
+		\item This member does not want the invitee to join the group chat, and again does not send an "AcceptMemberMessage"
 	\end{enumerate}
 	
 	\subsection{Opportunities}
@@ -172,19 +172,27 @@ right=1.5cm
 	\subsubsection{Problem: inactive user}
 	Instead of waiting at the coordinator until all acceptance message have been received, we can incrementally let our invitee know when a member has accepted its invite containing the output channel of this member.
 	
-	This will result in almost no waiting times for no one and even if a member is either inactive or does not want this member to join. This new invitee will be able to read all messages send by all members that accepted the invite and just won't be able to read the ones send by the others.
+	This will result in almost no waiting times for no one and even if a member is either inactive or does not want this member to join. This new invitee will be able to read all messages send by all members that accepted the invite, but won't be able to read ones send by others.
 	
-	Note: this will result in inconsistencies in the group chat, but should not lead to major problems
+	\noindent \textit{Note: this will result in inconsistencies in the group chat, but should not lead to major problems}
 	
 	\subsubsection{Problem: invitee stuck in queue}
 	This problem is easily solved by implementing previous additions, but we can also construct a data structure that maintains a invitee-acceptance table so we can track multiple invitee statuses.
 	
 	\subsection{Threats}
-	Adding group chat functionality and assuming cooperative peers introduced several security and reliability threats. Non-coordinator members could act as or impersonate a coordinator by forging membership announcements or sending conflicting channel updates, resulting in a split or inconsistent view of the group. Misbehaving or inactive members can stall onboarding by withholding acceptance messages, advertise invalid or stale channel details to disrupt reading, or cause message desynchronization through inconsistent reads and leaves. Finally a compromised or malicious coordinator could selectively withhold  channel information, leak group metadata during direct invitations or leave peers with conflicting membership states.
+	Most of the threads that may occur are linked to our group chat protocol and the lifetimes we used to support group chats.	
 	
-	User-controlled message lifetimes can also introduce server-side threats if not strictly validated. A malicious client could supply extreme or malformed lifetime values to trigger integer or buffer overflows in the server database, leading to corrupted records, unexpected crashed, or denial of service. Additionally, excessively long lifetimes could cause messages to linger and exhaust storage resources, while overly short or invalid values might prematurely drop messages and disrupt delivery.
+	\subsubsection{Group chat}
+	Adding group chat functionality and assuming cooperative peers introduced several security and reliability threats. Non-coordinator members could act as or impersonate a coordinator by forging membership announcements or sending conflicting channel updates, resulting in a split or inconsistent view of the group. 
 	
-	\section{Sources}
+	Misbehaving or inactive members can stall onboarding by withholding acceptance messages, advertise invalid or stale channel details to disrupt reading, or cause message desynchronization through inconsistent reads and leaves. 
+	
+	Finally a compromised or malicious coordinator could selectively withhold channel information, leak group metadata during direct invitations or leave peers with conflicting membership states.
+	
+	\subsubsection{Lifetime}
+	
+	Excessively long lifetimes could cause messages to linger and exhaust storage resources, while overly short or invalid values might prematurely drop messages and disrupt delivery.
+	
 	\nocite{*}
 	\printbibliography
 	
