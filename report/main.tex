@@ -46,6 +46,9 @@ right=1.5cm
 
 \makeglossaries
 
+\usepackage[backend=biber, style=ieee]{biblatex}
+\addbibresource{references.bib}
+
 \sethlcolor{yellow!30}
 
 \newcommand{\todo}[1]{%
@@ -182,6 +185,7 @@ right=1.5cm
 	User-controlled message lifetimes can also introduce server-side threats if not strictly validated. A malicious client could supply extreme or malformed lifetime values to trigger integer or buffer overflows in the server database, leading to corrupted records, unexpected crashed, or denial of service. Additionally, excessively long lifetimes could cause messages to linger and exhaust storage resources, while overly short or invalid values might prematurely drop messages and disrupt delivery.
 	
 	\section{Sources}
-	Github link: \url{https://github.com/AnthonyTacquet/Bulletin-Board}
+	\nocite{*}
+	\printbibliography
 	
 \end{document}
