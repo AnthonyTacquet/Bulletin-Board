@@ -1,5 +1,6 @@
 x-app: &app
   image: bulletin-board:demo
+  restart: unless-stopped
   build: .
 services:
   board-0:
