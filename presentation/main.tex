@@ -346,24 +346,58 @@
 		\end{frame}
 		\largefooter
 		
-		\section{Implementation}\label{first-section}
-		
-		\begin{frame}{Implementation}
-			\begin{enumerate}
-				\item Bump service
-				\item 
-			\end{enumerate}
-		\end{frame}
-		
-		\section{Group chat}\label{second-section}
+		\section{Group chat}\label{first-section}
 		
 		\begin{frame}{Group chat}
-			\begin{enumerate}
-				\item Coordinator
-				\item Protocol
-			\end{enumerate}
+			\begin{itemize}
+				\item One coordinator (group admin)
+				\item \textbf{THREAT?} Can someone impersonate the coordinator?
+			\end{itemize}
+			
+			\begin{figure}[!htbp]
+				\centering
+				\resizebox{\columnwidth}{!}{%
+					\begin{tikzpicture}
+						\foreach \x/\person in {0/Alice (coordinator),5/Bob (member),10/Carol (invitee)} {
+							\node at (\x,0) {\person};
+							\draw[dashed,gray] (\x,-0.25) -- (\x,-2.45);
+						}
+						\draw[->] (0,-0.75) -- node[above] {Announce Carol's channel} (5,-0.75);
+						\draw[->] (5,-1.45) -- node[above] {Accept with Bob's channel} (0,-1.45);
+						\draw[->] (0,-2.15) -- node[above,fill=white] {Send invitation and channel details} (10,-2.15);
+					\end{tikzpicture}
+				}
+				\caption{Alice invites Carol to a group she already shares with Bob. The first two messages use group channels. The final invitation uses Alice and Carol's one-to-one channel.}
+				\label{fig:communication}
+			\end{figure}
 		\end{frame}
 		
+		\begin{frame}{Group chat}
+			\begin{itemize}
+				\item List used to keep track of key stores for each member
+				\item \textbf{THREAT?} Efficient for large group chats?
+			\end{itemize}
+			
+			TODO: Alice, Bob and Carol lined up with each having one out channel and two in channels, use colors to show what channels are connected (illustrate using tikz)
+		\end{frame}
 		
+		\section{Lifetime}\label{second-section}
+		
+		\begin{frame}{Lifetime}
+			\begin{itemize}
+				\item Allow multiple members to read from the same cell + tag
+				\item \textbf{THREAT?} Overflows for large lifetimes?
+			\end{itemize}
+			
+			TODO: Something to illustrate how sending and receiving from cells of the server works by showing lifetimes
+		\end{frame}
+		
+		\section{Questions}\label{last-section}
+		
+		\begin{frame}{Questions}
+			\begin{center}
+				Thanks for listening, any questions?
+			\end{center}
+		\end{frame}
 		
 	\end{document}
