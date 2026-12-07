@@ -104,14 +104,14 @@ right=1.5cm
 	We split the cells across servers using the cell index modulo the number of servers.
 	
 	\subsection{Group chat}
-	In a group chat each member has an outgoing channel for that group and maintains multiple incoming channels. In order to receive messages from the group chat, a member must follow all other members outgoing channels (or it's own incomming channels) and collect their messages. A group chat has only one coordinator, and this is the member that created the group in the first place.
+	In a group chat each member has an outgoing channel for that group and maintains multiple incoming channels. In order to receive messages from the group chat, a member must follow all other members outgoing channels (or it's own incoming channels) and collect their messages. A group chat has only one coordinator, and this is the member that created the group in the first place.
 	
-	\noindent \textit{Note: an outgoing channels is a channel used for sending messages, this lines up with an incoming channel for another person/member.}
+	\noindent \textit{Note: an outgoing channel is a channel used for sending messages, this lines up with an incoming channel for another person/member.}
 
 	\subsubsection{Joining a group.} 
-	The coordinator can only invite existing contacts to a group it created beforehand. The coordinator creates an outgoing channel for this new member, and maintains a list of "MemberAcceptanceMessages" for this invitee. A member saves the outgoing channel of this new member (as an incoming channel) and automatically replies with its own outgoing channel (and increments the lifetime for upcoming messages). 
+	The coordinator can only invite existing contacts to a group it created beforehand. The coordinator creates an outgoing channel for this new member, and maintains a list of received acceptance messages for this invitee. A member saves the outgoing channel of this new member (as an incoming channel) and automatically replies with its own outgoing channel (and increments the lifetime for upcoming messages). 
 	
-	When the coordinator received all "AcceptanceMessages" it send an "InviteMessage" to the new member containing it's own outgoing channel and a list of all incoming channels \autoref{fig:communication}.
+	When the coordinator received all acceptance messages it sends an invite message to the new member containing it's own outgoing channel and a list of all incoming channels (\autoref{fig:communication}).
 
 	\begin{figure}[!htbp]
 		\centering
@@ -134,11 +134,10 @@ right=1.5cm
 	In this three-person group, Carol writes her encrypted message once and sets its read count to two (\(\#members-1\)).
 	Alice and Bob each read the content and the location of the next cell from Carol's channel.
 	The server reduces the count on each successful read and removes the message when the count reaches zero.
-	The client of Carol posts a leave message when Carol leaves.
-	Alice and Bob remove her channel from their local member lists when they read it.
+	When Carol wants to leave she posts a leave message in the group chat. The moment Alice and Bob receive that leave message, they remove Carol's channel from their local member lists.
 	
 	\section{SWOT analysis}
-	This SWOT analysis evaluated the strengths, weaknesses, opportunities and threats of the "Bulletin-Board" design, with particular attention to the group chat protocol and client-server interactions. It highlights where the current architecture is efficient and privacy-preserving, where assumptions and state handling create bottlenecks and how targeted protocol refinements and input validation can address operational and security risks.
+	This SWOT analysis evaluates the strengths, weaknesses, opportunities and threats of the "Bulletin-Board" design, with particular attention to the group chat protocol and client-server interactions. It highlights where the current architecture is efficient and privacy-preserving, where assumptions and state handling create bottlenecks and how targeted protocol refinements can address operational and security risks.
 	
 	\subsection{Strengths}
 	
@@ -149,25 +148,23 @@ right=1.5cm
 	\end{enumerate}
 	
 	\subsection{Weaknesses}
-	In order to simulate our implementation we use a service called "BumpService" that a client can use in order to virtually bump into each other.
+	In order to simulate our implementation we use a service called "BumpService" that a client can use in order to virtually bump into one other.
 	
-	For our group chat protocol we assume all active an co-operative group-members.
-	We assume that each member upon receiving an "AddMemberMessage" will accept this message an construct a valid
-	"AcceptMemberMember" to send back to the coordinator.
+	For our group chat protocol we assume all active and co-operative group-members. We assume that each member upon receiving an add-member message will accept this message and construct a valid acceptance message to send back to the coordinator.
 	
 	Possible problems that might occur with a "malicious"/inactive member:
 	\begin{enumerate}[leftmargin=*, itemsep=3pt, topsep=3pt]
-		\item This member never sends an "AcceptMemberMessage" to the coordinator whom:
+		\item This member never sends an acceptance message to the coordinator whom:
 		\begin{itemize}[nosep, leftmargin=12pt]
-			\item Keeps waiting for for an acceptance of all member indefinitely
+			\item Keeps waiting for an acceptance of all members indefinitely
 			\item Cannot process the next invitee whom is stuck in the queue until the current invitee has been accepted
 		\end{itemize}
 		
-		\item This member does not want the invitee to join the group chat, and again does not send an "AcceptMemberMessage"
+		\item This member doesn't want the invitee to join the group chat, and again does not send an acceptance message
 	\end{enumerate}
 	
 	\subsection{Opportunities}
-	Some of the problems discussed before that might occur in our group chat protocol may actually be easily mitigated and can (with some modifications) be added to our current implementation.
+	Some of the problems discussed before --- that might occur in our group chat protocol --- may actually be easily mitigated and can (with some modifications) be added to our current implementation.
 	
 	\subsubsection{Problem: inactive user}
 	Instead of waiting at the coordinator until all acceptance message have been received, we can incrementally let our invitee know when a member has accepted its invite containing the output channel of this member.
@@ -177,7 +174,7 @@ right=1.5cm
 	\noindent \textit{Note: this will result in inconsistencies in the group chat, but should not lead to major problems}
 	
 	\subsubsection{Problem: invitee stuck in queue}
-	This problem is easily solved by implementing previous additions, but we can also construct a data structure that maintains a invitee-acceptance table so we can track multiple invitee statuses.
+	This problem is easily solved by implementing previous additions, but we can also construct a data structure that maintains an invitee-acceptance table so we can track multiple invitee statuses.
 	
 	\subsection{Threats}
 	Most of the threads that may occur are linked to our group chat protocol and the lifetimes we used to support group chats.	
@@ -185,7 +182,7 @@ right=1.5cm
 	\subsubsection{Group chat}
 	Adding group chat functionality and assuming cooperative peers introduced several security and reliability threats. Non-coordinator members could act as or impersonate a coordinator by forging membership announcements or sending conflicting channel updates, resulting in a split or inconsistent view of the group. 
 	
-	Misbehaving or inactive members can stall onboarding by withholding acceptance messages, advertise invalid or stale channel details to disrupt reading, or cause message desynchronization through inconsistent reads and leaves. 
+	Misbehaving or inactive members can stall onboarding by withholding acceptance messages, advertise invalid or stale channel details to disrupt reading. 
 	
 	Finally a compromised or malicious coordinator could selectively withhold channel information, leak group metadata during direct invitations or leave peers with conflicting membership states.
 	
