@@ -346,7 +346,123 @@
 		\end{frame}
 		\largefooter
 		
-		\section{Group chat}\label{first-section}
+		\section{Lifetime}\label{lifetime-section}
+		
+		\begin{frame}{Lifetime}
+			\begin{itemize}
+				\item Allow multiple members to read from the same cell + tag
+				\item \textbf{THREAT?} Overflows for large lifetimes?
+			\end{itemize}
+			
+			\begin{center}
+				\begin{tikzpicture}[
+					cell/.style={
+						draw=black,
+						minimum width=1.1cm,
+						minimum height=0.65cm,
+						fill=blue!12
+					},
+					base/.style={
+						draw=black,
+						minimum width=1.1cm,
+						minimum height=0.65cm,
+						fill=gray!20
+					}
+					]
+					
+					% Column 0: 2 elements above base
+					\foreach \y in {1,2} {
+						\node[cell] at (0,\y*0.65+0.65) {};
+					}
+					
+					% Column 1: 4 elements above base
+					\foreach \y in {1,2,3,4} {
+						\node[cell] at (1.1,\y*0.65+0.65) {};
+					}
+					
+					% Column 2: 1 element above base
+					\foreach \y in {1} {
+						\node[cell] at (2.2,\y*0.65+0.65) {};
+					}
+					
+					% Column 3: 3 elements above base
+					\foreach \y in {1,2,3} {
+						\node[cell] at (3.3,\y*0.65+0.65) {};
+					}
+					
+					% Intact bottom row
+					\foreach \x in {0,1.1,2.2,3.3} {
+						\node[base] at (\x,0.65) {};
+					}
+					
+					% Indices
+					\foreach \x/\i in {0/0,1.1/1,2.2/2,3.3/3} {
+						\node at (\x,0) {\small \i};
+					}
+					
+					% Label
+					\node at (1.65,4.7) {\textbf{Cells in the Board}};
+					
+				\end{tikzpicture}
+			\end{center}
+			
+		\end{frame}
+		
+		\section{Group chat}\label{groupchat-section}
+		
+		\begin{frame}{Group chat}
+			\begin{itemize}
+				\item List used to keep track of key stores for each member
+				\item \textbf{THREAT?} Efficient for large group chats?
+			\end{itemize}
+			
+			\begin{center}
+				\begin{tikzpicture}[
+					person/.style={
+						circle,
+						draw=black,
+						fill=gray!15,
+						minimum size=9mm,
+						font=\small
+					},
+					item/.style={
+						minimum width=2.8cm,
+						minimum height=6mm,
+						draw=black,
+						font=\footnotesize,
+						align=center
+					}
+					]
+					
+					% Person positions
+					\node[person] (p1) at (0,3) {};
+					\node[above=2pt of p1] {Alice};
+					
+					\node[person] (p2) at (-3,1) {};
+					\node[above=2pt of p2] {Bob};
+					
+					\node[person] (p3) at (3,1) {};
+					\node[above=2pt of p3] {Carol};
+					
+					% Alice's list
+					\node[item, fill=red!25, below=1mm of p1] (a1) {Out-Channel A};
+					\node[item, fill=blue!25, below=0mm of a1] (a2) {In-Channel B};
+					\node[item, fill=green!25, below=0mm of a2] (a3) {In-Channel C};
+					
+					% Bob's list
+					\node[item, fill=blue!25, below=1mm of p2] (b1) {Out-Channel B};
+					\node[item, fill=red!25, below=0mm of b1] (b2) {In-Channel A};
+					\node[item, fill=green!25, below=0mm of b2] (b3) {In-Channel C};
+					
+					% Carol's list
+					\node[item, fill=green!25, below=1mm of p3] (c1) {Out-Channel C};
+					\node[item, fill=red!25, below=0mm of c1] (c2) {In-Channel A};
+					\node[item, fill=blue!25, below=0mm of c2] (c3) {In-Channel B};
+					
+				\end{tikzpicture}
+			\end{center}
+			
+		\end{frame}
 		
 		\begin{frame}{Group chat}
 			\begin{itemize}
@@ -372,27 +488,7 @@
 			\end{figure}
 		\end{frame}
 		
-		\begin{frame}{Group chat}
-			\begin{itemize}
-				\item List used to keep track of key stores for each member
-				\item \textbf{THREAT?} Efficient for large group chats?
-			\end{itemize}
-			
-			TODO: Alice, Bob and Carol lined up with each having one out channel and two in channels, use colors to show what channels are connected (illustrate using tikz)
-		\end{frame}
-		
-		\section{Lifetime}\label{second-section}
-		
-		\begin{frame}{Lifetime}
-			\begin{itemize}
-				\item Allow multiple members to read from the same cell + tag
-				\item \textbf{THREAT?} Overflows for large lifetimes?
-			\end{itemize}
-			
-			TODO: Something to illustrate how sending and receiving from cells of the server works by showing lifetimes
-		\end{frame}
-		
-		\section{Questions}\label{last-section}
+		\section{Questions}\label{questions-section}
 		
 		\begin{frame}{Questions}
 			\begin{center}
